@@ -30,11 +30,35 @@ dieselbe Technik nutzen PT-P750W, PT-E500/E550W, PT-H500 und PT-P710BT).
 Hinweis: Der Drucker verbraucht vor jedem geschnittenen Etikett ca. 25 mm Band (Abstand Druckkopf ↔
 Messer). Kettendruck und mehrere Etiketten in einem Auftrag sparen Band.
 
+## Drucker schaltet sich von selbst aus
+Der P-touch geht nach einer Weile ohne Benutzung in „Auto-Aus“ und verschwindet dann vom USB.
+Per USB-Befehl lässt er sich nicht wieder einschalten (die Ein-Taste ist rein mechanisch).
+Es gibt drei Wege, von einfach nach komfortabel:
+
+1. **Auto-Aus im Drucker abschalten** (ohne Zusatzhardware): Am Windows-PC das Brother
+   *Printer Setting Tool* (kommt mit dem Druckertreiber / P-touch Editor) öffnen →
+   *Geräteeinstellungen* → *Automatische Abschaltung (Netzteil)* auf *Aus* stellen, falls dein Gerät
+   die Einstellung anbietet. Die Einstellung bleibt im Drucker gespeichert.
+2. **Schaltbare Steckdose** vor dem Netzteil (Zigbee, Shelly, Tasmota …) und ihre Entität als
+   `power_switch` eintragen, z. B. `switch.etikettendrucker`. Vor jedem Druck schaltet das Add-on
+   die Steckdose ein und wartet, bis der Drucker am USB antwortet (`power_on_timeout`).
+   Mit `power_off_idle` (Minuten) schaltet es die Steckdose nach dem letzten Druck wieder aus.
+   In der Oberfläche erscheint oben ein Knopf *Einschalten*.
+   **Vorher einmal testen:** Drucker einschalten, Netzstecker ziehen, wieder einstecken.
+   Startet er von selbst, klappt die Steckdosen-Lösung. Startet er nicht, nimm Weg 1.
+3. **Wachhalten** (experimentell): `keep_awake` fragt alle N Minuten den Status ab. Ob das den
+   Auto-Aus-Zähler des Druckers zurücksetzt, ist nicht dokumentiert. Einfach mit einem Wert
+   unter der Abschaltzeit ausprobieren.
+
 ## Optionen
 - `log_level`: `debug` zeigt Details zu jedem Druckauftrag.
 - `dry_run`: druckt nicht, sondern simuliert einen Drucker mit 12-mm-Band (zum Ausprobieren).
 - `publish_sensor` / `sensor_interval`: legt `sensor.ptouch_band` in Home Assistant an
-  (Zustand = eingelegte Bandbreite oder Fehlermeldung, Attribute: Bandfarbe, Schriftfarbe, Modell).
+  (Zustand = eingelegte Bandbreite, Fehlermeldung oder `aus`, Attribute: Bandfarbe, Schriftfarbe, Modell).
+- `power_switch`: Entität der Steckdose des Druckers (leer = keine Einschalt-Automatik).
+- `power_on_timeout`: Sekunden, die nach dem Einschalten auf den Drucker gewartet wird.
+- `power_off_idle`: Minuten nach dem letzten Druck, bis die Steckdose ausgeht (0 = nie).
+- `keep_awake`: Minuten zwischen Statusabfragen zum Wachhalten (0 = aus, experimentell).
 
 ## API (für rest_command)
 Aus Home Assistant erreichbar unter `http://<hostname>:8099` (Hostname auf der Info-Seite des
@@ -47,6 +71,7 @@ Add-ons, lokal installiert: `local-ptouch-label`). Alle Antworten sind JSON.
 | POST | `/api/print` | Drucken |
 | GET | `/api/templates` | Vorlagen |
 | GET/PUT/DELETE | `/api/templates/<id>` | Vorlage laden/speichern/löschen |
+| POST | `/api/power` | Steckdose schalten: `{"state": "on"}` / `{"state": "off"}` |
 | GET | `/api/fonts`, `/api/meta`, `/api/history` | Schriften, Bandbreiten/Barcodes, Verlauf |
 
 Body für `/api/print` (eins von `text`, `template`, `label`):

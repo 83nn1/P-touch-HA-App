@@ -17,6 +17,7 @@ Endpunkte (alle JSON):
   PUT    /api/templates/<id>        Vorlage speichern   {"name", "label"}
   DELETE /api/templates/<id>        Vorlage löschen
   GET    /api/history               letzte Druckaufträge
+  POST   /api/power                 Drucker über Steckdose ein-/ausschalten {"state": "on"|"off"}
 
 Body für preview/print:
   {
@@ -49,7 +50,8 @@ from PIL import ImageFont
 from ptouch import fonts
 from ptouch import protocol as P
 from ptouch import render as R
-from ptouch.printer import DryRunPrinter, PrinterError, UsbPrinter
+from ptouch.power import PowerManager, ha_service_caller
+from ptouch.printer import DryRunPrinter, PrinterError, PrinterNotFound, UsbPrinter
 from ptouch.storage import Storage, StorageError
 
 PORT = int(os.environ.get("PORT", "8099"))
@@ -59,6 +61,10 @@ DRY_RUN = os.environ.get("DRY_RUN", "false").lower() in ("1", "true", "yes")
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 SENSOR_INTERVAL = int(os.environ.get("SENSOR_INTERVAL", "0") or 0)
 SUPERVISOR_TOKEN = os.environ.get("SUPERVISOR_TOKEN")
+POWER_SWITCH = os.environ.get("POWER_SWITCH", "").strip()
+POWER_ON_TIMEOUT = int(os.environ.get("POWER_ON_TIMEOUT", "30") or 30)
+POWER_OFF_IDLE = int(os.environ.get("POWER_OFF_IDLE", "0") or 0)  # Minuten
+KEEP_AWAKE = int(os.environ.get("KEEP_AWAKE", "0") or 0)          # Minuten
 DEFAULT_TAPE = 12
 MAX_PAGES = 100
 STATUS_TTL = 20
@@ -128,19 +134,24 @@ def printer_status(max_age: float = STATUS_TTL) -> dict:
     with _status_lock:
         if time.monotonic() - _status_cache["time"] < max_age:
             if _status_cache["error"]:
-                raise PrinterError(_status_cache["error"])
+                raise _status_cache["error"]
             return _status_cache["data"]
         try:
             data = printer.info()
             _status_cache.update(time=time.monotonic(), data=data, error=None)
             return data
         except PrinterError as err:
-            _status_cache.update(time=time.monotonic(), data=None, error=str(err))
+            _status_cache.update(time=time.monotonic(), data=None, error=err)
             raise
         except Exception as err:  # noqa: BLE001  (z. B. USB-Fehler)
-            msg = f"USB-Fehler: {err}"
-            _status_cache.update(time=time.monotonic(), data=None, error=msg)
-            raise PrinterError(msg) from err
+            wrapped = PrinterError(f"USB-Fehler: {err}")
+            _status_cache.update(time=time.monotonic(), data=None, error=wrapped)
+            raise wrapped from err
+
+
+power = PowerManager(POWER_SWITCH, ha_service_caller(SUPERVISOR_TOKEN),
+                     probe=lambda: printer_status(0), on_timeout=POWER_ON_TIMEOUT,
+                     idle_off_s=POWER_OFF_IDLE * 60)
 
 
 def resolve_tape(value, for_print: bool) -> tuple[int, bool]:
@@ -251,11 +262,24 @@ def index():
 @app.get("/api/status")
 def status():
     force = request.args.get("refresh") == "1"
+    extra = {"power_switch": power.entity}
     try:
         data = printer_status(0 if force else 3)
-        return jsonify(ok=True, **data)
+        return jsonify(ok=True, **data, **extra)
     except PrinterError as err:
-        return jsonify(ok=False, error=str(err))
+        return jsonify(ok=False, error=str(err), off=isinstance(err, PrinterNotFound), **extra)
+
+
+@app.post("/api/power")
+def power_switch():
+    body = request.get_json(silent=True) or {}
+    if body.get("state") == "off":
+        power.turn_off()
+        with _status_lock:
+            _status_cache["time"] = 0
+        return jsonify(ok=True, state="off")
+    data = power.turn_on()
+    return jsonify(ok=True, state="on", **data)
 
 
 @app.get("/api/meta")
@@ -311,6 +335,8 @@ def preview():
 @app.post("/api/print")
 def print_label():
     job = parse_request()
+    if power.configured:
+        power.ensure_on()
     tape, _ = resolve_tape(job["tape"], for_print=True)
     pages = page_variables(job)
     columns, warnings = [], []
@@ -326,6 +352,7 @@ def print_label():
     result = printer.print_job(data, len(pages), expected_tape=tape)
     with _status_lock:
         _status_cache["time"] = 0
+    power.touch()
     storage.add_history({
         "label": job["label"] if len(json.dumps(job["label"])) < 200_000 else None,
         "template": job["template"], "variables": job["variables"], "count": len(pages),
@@ -394,7 +421,7 @@ def publish_sensor_loop():
                      "text_color": st["text_color"], "media_type": st["media_type"],
                      "model": st.get("model"), "errors": st["errors"], "online": True}
         except Exception as err:  # noqa: BLE001
-            state = "offline"
+            state = "aus" if isinstance(err, PrinterNotFound) else "offline"
             attrs = {"friendly_name": "P-touch Band", "icon": "mdi:label-off-outline",
                      "online": False, "error": str(err)}
         try:
@@ -408,11 +435,28 @@ def publish_sensor_loop():
         time.sleep(SENSOR_INTERVAL)
 
 
+def keep_awake_loop():
+    """Experimentell: regelmäßige Statusabfrage, damit der Drucker nicht in Auto-Aus geht."""
+    while True:
+        time.sleep(KEEP_AWAKE * 60)
+        try:
+            printer_status(0)
+            log.debug("Wachhalten: Drucker abgefragt")
+        except PrinterError:
+            pass
+
+
 if __name__ == "__main__":
     from waitress import serve
 
     if SENSOR_INTERVAL > 0 and SUPERVISOR_TOKEN:
         threading.Thread(target=publish_sensor_loop, daemon=True).start()
         log.info("Sensor sensor.ptouch_band wird alle %d s aktualisiert", SENSOR_INTERVAL)
+    if KEEP_AWAKE > 0:
+        threading.Thread(target=keep_awake_loop, daemon=True).start()
+        log.info("Wachhalten: Statusabfrage alle %d min", KEEP_AWAKE)
+    if power.configured:
+        log.info("Einschalt-Automatik über %s (Ausschalten nach %s)", power.entity,
+                 f"{POWER_OFF_IDLE} min Leerlauf" if POWER_OFF_IDLE else "nie")
     log.info("Starte Web-UI auf Port %d%s", PORT, " (Trockenlauf)" if DRY_RUN else "")
     serve(app, host="0.0.0.0", port=PORT, threads=4)

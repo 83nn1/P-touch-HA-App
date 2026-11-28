@@ -232,3 +232,63 @@ def test_api_bad_request(client):
     c, _ = client
     assert c.post("/api/preview", json={"label": {"blocks": [{"type": "x"}]}}).status_code == 400
     assert c.post("/api/preview", data="nope").status_code == 400
+
+
+# --------------------------------------------------------------------------- #
+# Einschalt-Automatik
+# --------------------------------------------------------------------------- #
+def test_power_manager_turns_on_and_waits():
+    from ptouch.power import PowerManager  # noqa: PLC0415
+    from ptouch.printer import PrinterNotFound  # noqa: PLC0415
+
+    calls, state = [], {"on": False, "probes": 0}
+
+    def call(action, entity):
+        calls.append((action, entity))
+        state["on"] = action == "turn_on"
+
+    def probe():
+        state["probes"] += 1
+        if not state["on"] or state["probes"] < 4:  # USB braucht ein paar Versuche
+            raise PrinterNotFound("aus")
+        return {"tape_mm": 12}
+
+    pm = PowerManager("switch.ptouch", call, probe, on_timeout=2, poll_s=0.01)
+    assert pm.ensure_on() == {"tape_mm": 12}
+    assert calls == [("turn_on", "switch.ptouch")]
+
+
+def test_power_manager_without_switch_or_timeout():
+    from ptouch.power import PowerManager  # noqa: PLC0415
+    from ptouch.printer import PrinterNotFound  # noqa: PLC0415
+
+    def probe():
+        raise PrinterNotFound("aus")
+
+    with pytest.raises(PrinterNotFound):
+        PowerManager(None, lambda *a: None, probe).ensure_on()
+    with pytest.raises(PrinterNotFound, match="meldet sich"):
+        PowerManager("switch.x", lambda *a: None, probe, on_timeout=0.05, poll_s=0.01).ensure_on()
+
+
+def test_api_print_powers_on(client, monkeypatch):
+    c, server = client
+    from ptouch.power import PowerManager  # noqa: PLC0415
+
+    server.printer.powered = False
+    with server._status_lock:
+        server._status_cache["time"] = 0
+    calls = []
+
+    def call(action, entity):
+        calls.append(action)
+        server.printer.powered = action == "turn_on"
+
+    monkeypatch.setattr(server, "power", PowerManager(
+        "switch.ptouch", call, lambda: server.printer_status(0), on_timeout=2, poll_s=0.01))
+    st = c.get("/api/status?refresh=1").json
+    assert st["ok"] is False and st["off"] is True and st["power_switch"] == "switch.ptouch"
+    r = c.post("/api/print", json={"text": "Hallo"})
+    assert r.status_code == 200 and calls == ["turn_on"]
+    assert c.post("/api/power", json={"state": "off"}).json["state"] == "off"
+    assert calls == ["turn_on", "turn_off"]

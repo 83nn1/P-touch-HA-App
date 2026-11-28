@@ -104,3 +104,6 @@ details[open] > summary { margin-bottom: 10px; }
   .preview-card { top: 50px; }
   .block-type { font-size: 13px; }
 }
+.top-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+button.primary.small { padding: 6px 14px; }
+.pill.off .dot { background: var(--muted); }

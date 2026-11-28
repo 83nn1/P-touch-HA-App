@@ -1,5 +1,5 @@
 name: "P-touch Etiketten"
-version: "0.2.0"
+version: "0.3.0"
 slug: "ptouch_label"
 description: "Etiketten-Editor für Brother P-touch (PT-P700 u. a.) per USB – Text, Barcodes, QR-Codes, Bilder, Vorlagen und HTTP-API"
 url: "https://github.com/83nn1/P-touch-HA-App"
@@ -32,8 +32,15 @@ options:
   dry_run: false
   publish_sensor: true
   sensor_interval: 300
+  power_on_timeout: 30
+  power_off_idle: 0
+  keep_awake: 0
 schema:
   log_level: list(debug|info|warning|error)
   dry_run: bool
   publish_sensor: bool
   sensor_interval: int(30,3600)
+  power_switch: str?
+  power_on_timeout: int(5,180)
+  power_off_idle: int(0,1440)
+  keep_awake: int(0,60)

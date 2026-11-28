@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+- **Einschalt-Automatik:** Mit der Option `power_switch` (z. B. eine schaltbare Steckdose) schaltet das
+  Add-on den Drucker vor dem Druck ein, wartet bis er am USB antwortet und schaltet ihn optional nach
+  `power_off_idle` Minuten Leerlauf wieder aus
+- Knopf *Einschalten* in der Oberfläche, `POST /api/power`
+- Statusanzeige unterscheidet „Drucker aus“ von anderen Fehlern, Sensor meldet `aus`
+- Experimentell: `keep_awake` fragt den Drucker regelmäßig ab, um Auto-Aus zu verhindern
+- Doku: drei Wege gegen das automatische Abschalten
+
 ## 0.2.0
 - **Eigener USB-Treiber** (Python/pyusb) statt ptouch-print: Brother-Rasterprotokoll direkt,
   Statusabfrage mit Bandbreite, Bandfarbe, Schriftfarbe und Fehlern (Abdeckung offen, kein Band …)

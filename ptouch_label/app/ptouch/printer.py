@@ -21,6 +21,10 @@ class PrinterError(RuntimeError):
     """Drucker nicht erreichbar oder meldet einen Fehler."""
 
 
+class PrinterNotFound(PrinterError):
+    """Kein Drucker am USB – typischerweise ausgeschaltet (Auto-Aus)."""
+
+
 class UsbPrinter:
     """Spricht direkt mit dem ersten gefundenen unterstützten Brother-Drucker."""
 
@@ -52,7 +56,7 @@ class UsbPrinter:
         if devices:
             ids = ", ".join(f"{d.idVendor:04x}:{d.idProduct:04x}" for d in devices)
             raise PrinterError(f"Brother-Gerät gefunden, aber nicht unterstützt ({ids})")
-        raise PrinterError("Kein P-touch gefunden. USB-Kabel und Strom prüfen, Drucker einschalten.")
+        raise PrinterNotFound("Kein P-touch gefunden. Drucker ausgeschaltet? USB-Kabel und Strom prüfen.")
 
     def _open(self):
         usb = self._usb()
@@ -164,14 +168,19 @@ class DryRunPrinter:
         self.out_dir = out_dir
         self.lock = threading.Lock()
         self.last_job: bytes | None = None
+        self.powered = True  # für Tests der Einschalt-Automatik
 
     def info(self) -> dict:
+        if not self.powered:
+            raise PrinterNotFound("Kein P-touch gefunden (Trockenlauf: ausgeschaltet)")
         result = P.Status.parse(P.fake_status(self.tape_mm)).to_dict()
         result.update(model="Trockenlauf (kein Drucker)", usb_id="-", dry_run=True)
         return result
 
     def print_job(self, job: bytes, pages: int, expected_tape: int | None = None) -> dict:
         with self.lock:
+            if not self.powered:
+                raise PrinterNotFound("Kein P-touch gefunden (Trockenlauf: ausgeschaltet)")
             if expected_tape and expected_tape != self.tape_mm:
                 raise PrinterError(
                     f"Eingelegt ist {self.tape_mm} mm Band, das Etikett ist für {expected_tape} mm")

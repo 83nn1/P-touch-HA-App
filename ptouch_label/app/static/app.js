@@ -368,7 +368,8 @@ async function drawPreview() {
 // --------------------------------------------------------------------------- //
 async function printLabel() {
   const btn = $("#btnPrint"), msg = $("#printMsg");
-  btn.disabled = true; msg.className = "msg"; msg.textContent = "Drucke …";
+  btn.disabled = true; msg.className = "msg";
+  msg.textContent = printerStatus && printerStatus.off && printerStatus.power_switch ? "Schalte Drucker ein und drucke …" : "Drucke …";
   try {
     const r = await api("api/print", { json: requestBody() });
     msg.className = "msg ok";
@@ -388,9 +389,11 @@ async function loadStatus(refresh = false) {
       pill.className = "pill " + (s.dry_run ? "dry" : s.errors.length ? "err" : "ok");
       $("#statusText").textContent = `${s.model} · ${s.tape_label} ${s.tape_color}${s.errors.length ? " · " + s.errors.join(", ") : ""}`;
     } else {
-      pill.className = "pill err";
-      $("#statusText").textContent = s.error || "Drucker nicht erreichbar";
+      pill.className = "pill " + (s.off ? "off" : "err");
+      $("#statusText").textContent = s.off ? (s.power_switch ? "Drucker aus – wird beim Drucken eingeschaltet" : "Drucker aus oder nicht angeschlossen")
+        : (s.error || "Drucker nicht erreichbar");
     }
+    $("#btnPower").hidden = !(s.off && s.power_switch);
     const info = $("#printerInfo");
     const rows = s.ok ? [["Modell", s.model], ["USB", s.usb_id], ["Band", `${s.tape_label}, ${s.media_type}`],
       ["Bandfarbe", s.tape_color], ["Schriftfarbe", s.text_color], ["Druckbar", `${s.printable_dots} Punkte (180 dpi)`],
@@ -464,6 +467,12 @@ function bind() {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); printLabel(); }
   });
   $("#statusPill").addEventListener("click", () => loadStatus(true));
+  $("#btnPower").addEventListener("click", async () => {
+    const b = $("#btnPower"); b.disabled = true; $("#statusText").textContent = "Schalte Drucker ein …";
+    try { await api("api/power", { json: { state: "on" } }); }
+    catch (e) { alertMsg(e.message); }
+    finally { b.disabled = false; loadStatus(true); }
+  });
   $("#zoom").addEventListener("input", drawPreview);
   $("#realColors").addEventListener("change", drawPreview);
   window.addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(drawPreview, 150); });
