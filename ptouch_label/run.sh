@@ -2,16 +2,18 @@
 # shellcheck shell=bash
 
 export LOG_LEVEL="$(bashio::config 'log_level')"
+export DRY_RUN="$(bashio::config 'dry_run')"
 export PORT=8099
+export DATA_DIR=/data
 
-bashio::log.info "ptouch-print: $(ptouch-print --version 2>&1 | head -n1)"
-bashio::log.info "Suche P-touch-Drucker …"
-
-if ptouch-print --info; then
-    bashio::log.info "Drucker gefunden."
+if bashio::config.true 'publish_sensor'; then
+    export SENSOR_INTERVAL="$(bashio::config 'sensor_interval')"
 else
-    bashio::log.warning "Kein Drucker gefunden. Prüfen: USB-Kabel, Drucker eingeschaltet, Band eingelegt,"
-    bashio::log.warning "Editor-Lite-Modus aus (Editor-Lite-Taste halten, bis die grüne LED erlischt)."
+    export SENSOR_INTERVAL=0
+fi
+
+if bashio::config.true 'dry_run'; then
+    bashio::log.warning "Trockenlauf aktiv: Es wird nichts gedruckt."
 fi
 
 exec python3 /app/server.py

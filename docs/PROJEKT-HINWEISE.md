@@ -7,9 +7,10 @@ damit ich Etiketten aus dem Browser und aus Skripten/Automationen drucken kann.
 
 ## Setup
 - Hardware: Raspberry Pi (aarch64) mit HA OS, Drucker per USB
-- Drucker-Tool: ptouch-print (Dominic Radermacher), wird im Dockerfile aus dem Git-Repo gebaut (Tag per ARG PTOUCH_REF)
+- Drucker: eigener Python-Treiber (pyusb) für das Brother-Rasterprotokoll in `ptouch_label/app/ptouch/` (seit v0.2, vorher ptouch-print)
+- Rendering: Pillow, python-barcode, qrcode; Vorschau und Druck nutzen denselben Renderer
 - Web: Python Flask + waitress auf Port 8099, Ingress aktiv, kein Port nach außen
-- Repo: GitHub `ptouch-ha`, aufgebaut als Add-on-Repository (repository.yaml + Ordner ptouch_label/)
+- Repo: GitHub `83nn1/P-touch-HA-App`, aufgebaut als Add-on-Repository (repository.yaml + Ordner ptouch_label/)
 - HA-Config liegt per Samba als Laufwerk Z: am PC; rest_command in eigener rest_command.yaml, Skripte in scripts.yaml
 
 ## Regeln für die Zusammenarbeit
@@ -21,11 +22,13 @@ damit ich Etiketten aus dem Browser und aus Skripten/Automationen drucken kann.
 
 ## Bekannte Eigenheiten
 - PT-P700 muss aus dem Editor-Lite-Modus sein (Taste halten, bis die grüne LED erlischt)
-- ptouch-print ab v1.7: mehrzeilig mit `--text "Zeile 1" --newline "Zeile 2"`
+- PT-P700 schickt nach `ESC i a 01` (Rastermodus) eine Statusantwort, die gelesen werden muss
+- Vor jedem geschnittenen Etikett ca. 25 mm Vorlauf (Hardware); Kettendruck spart Band
 - Supervisor ab 2026.04: kein BUILD_FROM mehr, Basis-Image direkt per FROM im Dockerfile
 - Add-on-Hostname für rest_command: lokal `local-ptouch-label`, aus dem GitHub-Repo laut Info-Seite
 
 ## Stand
-- v0.1.0: Grundgerüst, noch nicht auf echter Hardware gebaut/getestet
-- Ideen: Vorlagen (Datum, QR-Code, Sicherungsbeschriftung), Bandinfo als Sensor,
-  mehrere Etiketten in einem Durchgang, Bild-/PNG-Upload
+- v0.1.0: Grundgerüst mit ptouch-print
+- v0.2.0: eigener Treiber, Editor mit Blöcken (Text, Barcode, QR, Bild, Linie, Abstand), Vorlagen,
+  Nummerierung, Platzhalter, Verlauf, Sensor. Nur ohne Drucker getestet (Trockenlauf + Tests).
+- Nächste Schritte: siehe docs/ROADMAP.md

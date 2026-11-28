@@ -1,8 +1,8 @@
 name: "P-touch Etiketten"
-version: "0.1.0"
+version: "0.2.0"
 slug: "ptouch_label"
-description: "Brother P-touch (PT-P700 u. a.) per USB – Web-UI in der Seitenleiste und HTTP-API für Automationen"
-url: "https://github.com/DEIN-GITHUB-NAME/ptouch-ha"
+description: "Etiketten-Editor für Brother P-touch (PT-P700 u. a.) per USB – Text, Barcodes, QR-Codes, Bilder, Vorlagen und HTTP-API"
+url: "https://github.com/83nn1/P-touch-HA-App"
 arch:
   - aarch64
   - amd64
@@ -20,7 +20,20 @@ panel_title: "Etiketten"
 usb: true
 udev: true
 
+# eigene Schriften optional unter /share/ptouch/fonts
+map:
+  - share:ro
+
+# für den optionalen Sensor sensor.ptouch_band
+homeassistant_api: true
+
 options:
   log_level: info
+  dry_run: false
+  publish_sensor: true
+  sensor_interval: 300
 schema:
   log_level: list(debug|info|warning|error)
+  dry_run: bool
+  publish_sensor: bool
+  sensor_interval: int(30,3600)

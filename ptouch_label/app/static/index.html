@@ -4,178 +4,113 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>P-touch Etiketten</title>
-<style>
-  :root {
-    --bg: #f5f5f5; --card: #fff; --fg: #1f1f1f; --muted: #6b6b6b;
-    --border: #d6d6d6; --accent: #03a9f4; --ok: #2e7d32; --err: #c62828;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111; --card: #1c1c1c; --fg: #e8e8e8; --muted: #9a9a9a; --border: #333; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
-         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; display: grid; gap: 16px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
-  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-  textarea, input, select { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border);
-         background: var(--bg); color: var(--fg); font: inherit; }
-  textarea { min-height: 110px; resize: vertical; font-size: 17px; }
-  .row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; margin-top: 12px; }
-  @media (max-width: 520px) { .row { grid-template-columns: 1fr 1fr; } .row > :first-child { grid-column: 1 / -1; } }
-  .actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
-  button { padding: 10px 18px; border-radius: 8px; border: 1px solid var(--border); background: var(--card);
-         color: var(--fg); font: inherit; cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  button:disabled { opacity: .5; cursor: wait; }
-  .preview { min-height: 60px; display: flex; align-items: center; justify-content: center;
-         background: repeating-conic-gradient(var(--border) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
-         border-radius: 8px; padding: 12px; overflow-x: auto; }
-  .preview img { background: #fff; image-rendering: pixelated; max-width: 100%; height: auto; min-height: 40px; }
-  .msg { margin-top: 10px; font-size: 14px; white-space: pre-wrap; }
-  .msg.ok { color: var(--ok); } .msg.err { color: var(--err); }
-  pre { margin: 0; white-space: pre-wrap; font-size: 13px; color: var(--muted); }
-  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
-</style>
+<link rel="stylesheet" href="static/app.css">
 </head>
 <body>
-<main>
-  <div class="card">
-    <h1>P-touch Etiketten</h1>
-    <div class="hint">Eine Zeile pro Textzeile (max. 4). Strg+Enter druckt.</div>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M5.5 7A1.5 1.5 0 0 1 4 5.5A1.5 1.5 0 0 1 5.5 4A1.5 1.5 0 0 1 7 5.5A1.5 1.5 0 0 1 5.5 7m15.91 4.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.11 0-2 .89-2 2v7c0 .55.22 1.05.59 1.41l8.99 9c.37.36.87.59 1.42.59c.55 0 1.05-.23 1.41-.59l7-7c.37-.36.59-.86.59-1.41c0-.56-.23-1.06-.59-1.42"/></svg>
+    <span>P-touch Etiketten</span>
   </div>
+  <button id="statusPill" class="pill" title="Druckerstatus aktualisieren">
+    <span class="dot"></span><span id="statusText">Suche Drucker …</span>
+  </button>
+</header>
 
-  <div class="card">
-    <label for="text">Text</label>
-    <textarea id="text" placeholder="z. B.&#10;Sicherung F12&#10;Küche Steckdosen" autofocus></textarea>
-    <div class="row">
-      <div>
-        <label for="font">Schrift</label>
-        <select id="font"><option value="">Standard</option></select>
-      </div>
-      <div>
-        <label for="fontsize">Größe (px)</label>
-        <input id="fontsize" type="number" min="4" max="200" placeholder="auto">
-      </div>
-      <div>
-        <label for="copies">Anzahl</label>
-        <input id="copies" type="number" min="1" max="20" value="1">
+<main class="layout">
+  <section class="preview-card card" aria-label="Vorschau">
+    <div class="preview-head">
+      <h2>Vorschau</h2>
+      <div class="preview-info" id="previewInfo"></div>
+    </div>
+    <div class="preview-stage" id="previewStage">
+      <canvas id="previewCanvas" aria-label="Etikett-Vorschau"></canvas>
+      <div class="preview-empty" id="previewEmpty">Noch keine Vorschau</div>
+    </div>
+    <div class="warnings" id="warnings"></div>
+    <div class="zoom">
+      <label>Zoom <input type="range" id="zoom" min="0" max="6" step="0.5" value="0"> <span id="zoomVal">auto</span></label>
+      <label class="check"><input type="checkbox" id="realColors" checked> Bandfarbe</label>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Etikett">
+    <div class="card-head">
+      <h2>Etikett</h2>
+      <div class="tpl-row">
+        <select id="tplSelect" aria-label="Vorlage"><option value="">– Vorlage laden –</option></select>
+        <button id="tplSave" title="Als Vorlage speichern">Speichern</button>
+        <button id="tplDelete" title="Vorlage löschen" class="ghost">Löschen</button>
+        <button id="btnNew" class="ghost" title="Neues leeres Etikett">Neu</button>
       </div>
     </div>
+    <div class="grid" id="labelFields"></div>
+  </section>
+
+  <section class="card" aria-label="Inhalt">
+    <div class="card-head">
+      <h2>Inhalt</h2>
+      <div class="add-row">
+        <span class="muted">Hinzufügen:</span>
+        <button data-add="text">Text</button>
+        <button data-add="barcode">Barcode</button>
+        <button data-add="qr">QR-Code</button>
+        <button data-add="image">Bild</button>
+        <button data-add="line">Linie</button>
+        <button data-add="spacer">Abstand</button>
+      </div>
+    </div>
+    <div id="blocks" class="blocks"></div>
+    <p class="hint">Platzhalter im Text: <code>{date}</code>, <code>{time}</code>, <code>{date:%Y-%m-%d}</code>,
+      <code>{n}</code> bzw. <code>{n:03d}</code> für Nummerierung, oder eigene wie <code>{inhalt}</code> (per API/Automation).</p>
+  </section>
+
+  <section class="card print-card" aria-label="Drucken">
+    <h2>Drucken</h2>
+    <div class="grid" id="printFields"></div>
     <div class="actions">
-      <button id="btnPreview">Vorschau</button>
       <button id="btnPrint" class="primary">Drucken</button>
+      <span class="muted">Strg+Enter</span>
     </div>
-    <div id="msg" class="msg"></div>
-  </div>
+    <div id="printMsg" class="msg"></div>
+  </section>
 
-  <div class="card">
-    <h2>Vorschau</h2>
-    <div class="preview" id="preview"><span class="hint">Noch keine Vorschau</span></div>
-  </div>
+  <section class="card" aria-label="Verlauf">
+    <details>
+      <summary><h2>Verlauf</h2></summary>
+      <ul id="history" class="history"></ul>
+    </details>
+  </section>
 
-  <div class="card">
-    <div class="head">
-      <h2 style="margin:0">Drucker &amp; Band</h2>
-      <button id="btnStatus">Aktualisieren</button>
-    </div>
-    <pre id="status" style="margin-top:10px">…</pre>
-  </div>
+  <section class="card" aria-label="Einstellungen">
+    <details>
+      <summary><h2>Drucker &amp; Schriften</h2></summary>
+      <dl id="printerInfo" class="kv"></dl>
+      <div class="font-upload">
+        <label>Eigene Schrift hochladen (.ttf/.otf)
+          <input type="file" id="fontFile" accept=".ttf,.otf"></label>
+        <div id="fontMsg" class="msg"></div>
+      </div>
+    </details>
+  </section>
 </main>
 
-<script>
-  // Relative URLs, damit alles hinter dem Ingress-Pfad funktioniert.
-  const $ = (id) => document.getElementById(id);
-  const STORE = "ptouch-label-settings";
+<template id="blockTpl">
+  <article class="block">
+    <header>
+      <button class="collapse ghost" title="Auf-/Zuklappen">▾</button>
+      <strong class="block-type"></strong>
+      <span class="block-summary muted"></span>
+      <span class="spacer"></span>
+      <button class="ghost icon" data-act="up" title="Nach links">←</button>
+      <button class="ghost icon" data-act="down" title="Nach rechts">→</button>
+      <button class="ghost icon" data-act="dup" title="Duplizieren">⧉</button>
+      <button class="ghost icon danger" data-act="del" title="Entfernen">✕</button>
+    </header>
+    <div class="grid block-body"></div>
+  </article>
+</template>
 
-  function loadSettings() {
-    try {
-      const s = JSON.parse(localStorage.getItem(STORE) || "{}");
-      if (s.fontsize) $("fontsize").value = s.fontsize;
-      return s;
-    } catch { return {}; }
-  }
-  function saveSettings() {
-    try {
-      localStorage.setItem(STORE, JSON.stringify({ font: $("font").value, fontsize: $("fontsize").value }));
-    } catch { /* egal */ }
-  }
-
-  function job() {
-    return {
-      text: $("text").value,
-      font: $("font").value || null,
-      fontsize: $("fontsize").value || null,
-      copies: parseInt($("copies").value || "1", 10),
-    };
-  }
-
-  function setMsg(text, cls) { const m = $("msg"); m.textContent = text || ""; m.className = "msg " + (cls || ""); }
-  function busy(on) { ["btnPreview", "btnPrint"].forEach((b) => ($(b).disabled = on)); }
-
-  async function errorText(res) {
-    try { const j = await res.json(); return j.error || j.output || res.statusText; }
-    catch { return res.status + " " + res.statusText; }
-  }
-
-  async function preview() {
-    busy(true); setMsg("Erzeuge Vorschau …");
-    try {
-      const res = await fetch("api/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(job()) });
-      if (!res.ok) throw new Error(await errorText(res));
-      const url = URL.createObjectURL(await res.blob());
-      $("preview").innerHTML = "";
-      const img = new Image(); img.src = url; img.alt = "Etikett-Vorschau";
-      $("preview").appendChild(img);
-      setMsg("");
-      saveSettings();
-    } catch (e) { setMsg("Vorschau fehlgeschlagen:\n" + e.message, "err"); }
-    finally { busy(false); }
-  }
-
-  async function printLabel() {
-    busy(true); setMsg("Drucke …");
-    try {
-      const res = await fetch("api/print", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(job()) });
-      if (!res.ok) throw new Error(await errorText(res));
-      const j = await res.json();
-      setMsg(`Gedruckt (${j.printed}×)`, "ok");
-      saveSettings();
-    } catch (e) { setMsg("Druck fehlgeschlagen:\n" + e.message, "err"); }
-    finally { busy(false); }
-  }
-
-  async function status() {
-    $("status").textContent = "Frage Drucker ab …";
-    try {
-      const res = await fetch("api/status");
-      const j = await res.json();
-      $("status").textContent = j.output || (j.ok ? "OK" : "Keine Antwort vom Drucker");
-    } catch (e) { $("status").textContent = "Fehler: " + e.message; }
-  }
-
-  async function fonts(saved) {
-    try {
-      const res = await fetch("api/fonts");
-      const j = await res.json();
-      for (const f of j.fonts || []) {
-        const o = document.createElement("option"); o.value = f; o.textContent = f; $("font").appendChild(o);
-      }
-      if (saved.font) $("font").value = saved.font;
-    } catch { /* Standard reicht */ }
-  }
-
-  $("btnPreview").addEventListener("click", preview);
-  $("btnPrint").addEventListener("click", printLabel);
-  $("btnStatus").addEventListener("click", status);
-  $("text").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); printLabel(); } });
-
-  const saved = loadSettings();
-  fonts(saved);
-  status();
-</script>
+<script src="static/app.js"></script>
 </body>
 </html>

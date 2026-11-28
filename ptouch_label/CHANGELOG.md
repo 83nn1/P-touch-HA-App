@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0
+- **Eigener USB-Treiber** (Python/pyusb) statt ptouch-print: Brother-Rasterprotokoll direkt,
+  Statusabfrage mit Bandbreite, Bandfarbe, Schriftfarbe und Fehlern (Abdeckung offen, kein Band …)
+- **Etiketten-Editor** in der Seitenleiste mit Live-Vorschau in Bandfarbe, pixelgenau wie gedruckt
+- Blöcke nebeneinander wie im P-touch Editor: Text, Barcode, QR-Code, Bild, Linie, Abstand
+- Text: Schriftart, Größe in pt oder automatisch, fett, kursiv, unterstrichen, durchgestrichen,
+  Zeilenausrichtung, Zeilenabstand, Drehung, invertiert
+- Barcodes: Code 128, Code 39, EAN-13, EAN-8, UPC-A, ITF, ISBN-13, GS1-128
+- Bilder mit Schwellwert, Kontrast oder Dithering
+- Etikett: Bandbreite automatisch oder fest, feste Länge, Rand, Ausrichtung, Rahmen, invertiert
+- Drucken: Anzahl, Nummerierung `{n}`, Kettendruck, Halbschnitt, ohne Schnitt, Spiegeln;
+  mehrere Etiketten in einem Auftrag
+- Platzhalter `{date}`, `{time}`, eigene Variablen über die API
+- Vorlagen speichern/laden (`/data/templates`), Druckverlauf, eigene Schriften hochladen
+- Optionaler Sensor `sensor.ptouch_band` (eingelegtes Band, Fehler)
+- Trockenlauf-Option zum Testen ohne Drucker
+- API bleibt kompatibel zu 0.1 (`{"text": …, "copies": …, "fontsize": …}`)
+
 ## 0.1.0
 - Erstes Grundgerüst
 - ptouch-print v1.9 wird beim Build aus dem Quellcode gebaut

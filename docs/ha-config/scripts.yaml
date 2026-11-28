@@ -52,3 +52,46 @@ etikett_datum:
     - action: script.etikett_drucken
       data:
         text: "Eingefroren\n{{ now().strftime('%d.%m.%Y') }}"
+
+# Vorlage aus dem Editor drucken, z. B. Vorlage "Gefrierschrank" mit Text
+# "Eingefroren {date}\n{inhalt}"
+etikett_vorlage:
+  alias: "Etikett aus Vorlage drucken"
+  icon: mdi:label-multiple-outline
+  mode: queued
+  fields:
+    vorlage:
+      name: Vorlage
+      description: "ID der Vorlage (Name klein geschrieben, z. B. gefrierschrank)"
+      required: true
+      selector:
+        text:
+    inhalt:
+      name: Inhalt
+      description: "Wird für {inhalt} eingesetzt"
+      selector:
+        text:
+    copies:
+      name: Anzahl
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 20
+          mode: box
+  sequence:
+    - action: rest_command.ptouch_vorlage
+      data:
+        vorlage: "{{ vorlage }}"
+        variablen:
+          inhalt: "{{ inhalt | default('') }}"
+        copies: "{{ copies | default(1) }}"
+      response_variable: antwort
+    - if:
+        - condition: template
+          value_template: "{{ antwort.status != 200 }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            title: "Etikettendrucker"
+            message: "Druck fehlgeschlagen: {{ antwort.content }}"
