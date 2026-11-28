@@ -1,0 +1,54 @@
+# Datei: scripts.yaml (an das Ende anhängen)
+
+etikett_drucken:
+  alias: "Etikett drucken"
+  icon: mdi:label-outline
+  mode: queued
+  fields:
+    text:
+      name: Text
+      description: "Mehrere Zeilen mit Zeilenumbruch, max. 4"
+      required: true
+      selector:
+        text:
+          multiline: true
+    copies:
+      name: Anzahl
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 20
+          mode: box
+    fontsize:
+      name: Schriftgröße
+      description: "Leer lassen = automatisch"
+      selector:
+        number:
+          min: 4
+          max: 200
+          mode: box
+  sequence:
+    - action: rest_command.ptouch_drucken
+      data:
+        text: "{{ text }}"
+        copies: "{{ copies | default(1) }}"
+        fontsize: "{{ fontsize | default(0) }}"
+      response_variable: antwort
+    - if:
+        - condition: template
+          value_template: "{{ antwort.status != 200 }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            title: "Etikettendrucker"
+            message: "Druck fehlgeschlagen: {{ antwort.content }}"
+
+# Beispiel: Datums-Etikett für den Gefrierschrank
+etikett_datum:
+  alias: "Etikett mit heutigem Datum"
+  icon: mdi:calendar-today
+  sequence:
+    - action: script.etikett_drucken
+      data:
+        text: "Eingefroren\n{{ now().strftime('%d.%m.%Y') }}"

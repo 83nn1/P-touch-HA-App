@@ -1,0 +1,21 @@
+# Datei: rest_command.yaml (neu, im HA-config-Ordner)
+# Einbinden in configuration.yaml:
+#   rest_command: !include rest_command.yaml
+#
+# Hostname: lokal installiert = local-ptouch-label
+#           aus GitHub-Repo    = siehe Info-Seite des Add-ons (z. B. 1a2b3c4d-ptouch-label)
+
+ptouch_drucken:
+  url: "http://local-ptouch-label:8099/api/print"
+  method: POST
+  content_type: "application/json"
+  timeout: 90
+  payload: >-
+    {"text": {{ text | tojson }},
+     "copies": {{ copies | default(1) | int }}
+     {%- if fontsize is defined and (fontsize | int(0)) > 0 %}, "fontsize": {{ fontsize | int }}{% endif %}}
+
+ptouch_status:
+  url: "http://local-ptouch-label:8099/api/status"
+  method: GET
+  timeout: 20

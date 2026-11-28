@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P-touch Etiketten</title>
+<style>
+  :root {
+    --bg: #f5f5f5; --card: #fff; --fg: #1f1f1f; --muted: #6b6b6b;
+    --border: #d6d6d6; --accent: #03a9f4; --ok: #2e7d32; --err: #c62828;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111; --card: #1c1c1c; --fg: #e8e8e8; --muted: #9a9a9a; --border: #333; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  textarea, input, select { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border);
+         background: var(--bg); color: var(--fg); font: inherit; }
+  textarea { min-height: 110px; resize: vertical; font-size: 17px; }
+  .row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 520px) { .row { grid-template-columns: 1fr 1fr; } .row > :first-child { grid-column: 1 / -1; } }
+  .actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  button { padding: 10px 18px; border-radius: 8px; border: 1px solid var(--border); background: var(--card);
+         color: var(--fg); font: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .preview { min-height: 60px; display: flex; align-items: center; justify-content: center;
+         background: repeating-conic-gradient(var(--border) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+         border-radius: 8px; padding: 12px; overflow-x: auto; }
+  .preview img { background: #fff; image-rendering: pixelated; max-width: 100%; height: auto; min-height: 40px; }
+  .msg { margin-top: 10px; font-size: 14px; white-space: pre-wrap; }
+  .msg.ok { color: var(--ok); } .msg.err { color: var(--err); }
+  pre { margin: 0; white-space: pre-wrap; font-size: 13px; color: var(--muted); }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>P-touch Etiketten</h1>
+    <div class="hint">Eine Zeile pro Textzeile (max. 4). Strg+Enter druckt.</div>
+  </div>
+
+  <div class="card">
+    <label for="text">Text</label>
+    <textarea id="text" placeholder="z. B.&#10;Sicherung F12&#10;Küche Steckdosen" autofocus></textarea>
+    <div class="row">
+      <div>
+        <label for="font">Schrift</label>
+        <select id="font"><option value="">Standard</option></select>
+      </div>
+      <div>
+        <label for="fontsize">Größe (px)</label>
+        <input id="fontsize" type="number" min="4" max="200" placeholder="auto">
+      </div>
+      <div>
+        <label for="copies">Anzahl</label>
+        <input id="copies" type="number" min="1" max="20" value="1">
+      </div>
+    </div>
+    <div class="actions">
+      <button id="btnPreview">Vorschau</button>
+      <button id="btnPrint" class="primary">Drucken</button>
+    </div>
+    <div id="msg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Vorschau</h2>
+    <div class="preview" id="preview"><span class="hint">Noch keine Vorschau</span></div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <h2 style="margin:0">Drucker &amp; Band</h2>
+      <button id="btnStatus">Aktualisieren</button>
+    </div>
+    <pre id="status" style="margin-top:10px">…</pre>
+  </div>
+</main>
+
+<script>
+  // Relative URLs, damit alles hinter dem Ingress-Pfad funktioniert.
+  const $ = (id) => document.getElementById(id);
+  const STORE = "ptouch-label-settings";
+
+  function loadSettings() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE) || "{}");
+      if (s.fontsize) $("fontsize").value = s.fontsize;
+      return s;
+    } catch { return {}; }
+  }
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({ font: $("font").value, fontsize: $("fontsize").value }));
+    } catch { /* egal */ }
+  }
+
+  function job() {
+    return {
+      text: $("text").value,
+      font: $("font").value || null,
+      fontsize: $("fontsize").value || null,
+      copies: parseInt($("copies").value || "1", 10),
+    };
+  }
+
+  function setMsg(text, cls) { const m = $("msg"); m.textContent = text || ""; m.className = "msg " + (cls || ""); }
+  function busy(on) { ["btnPreview", "btnPrint"].forEach((b) => ($(b).disabled = on)); }
+
+  async function errorText(res) {
+    try { const j = await res.json(); return j.error || j.output || res.statusText; }
+    catch { return res.status + " " + res.statusText; }
+  }
+
+  async function preview() {
+    busy(true); setMsg("Erzeuge Vorschau …");
+    try {
+      const res = await fetch("api/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(job()) });
+      if (!res.ok) throw new Error(await errorText(res));
+      const url = URL.createObjectURL(await res.blob());
+      $("preview").innerHTML = "";
+      const img = new Image(); img.src = url; img.alt = "Etikett-Vorschau";
+      $("preview").appendChild(img);
+      setMsg("");
+      saveSettings();
+    } catch (e) { setMsg("Vorschau fehlgeschlagen:\n" + e.message, "err"); }
+    finally { busy(false); }
+  }
+
+  async function printLabel() {
+    busy(true); setMsg("Drucke …");
+    try {
+      const res = await fetch("api/print", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(job()) });
+      if (!res.ok) throw new Error(await errorText(res));
+      const j = await res.json();
+      setMsg(`Gedruckt (${j.printed}×)`, "ok");
+      saveSettings();
+    } catch (e) { setMsg("Druck fehlgeschlagen:\n" + e.message, "err"); }
+    finally { busy(false); }
+  }
+
+  async function status() {
+    $("status").textContent = "Frage Drucker ab …";
+    try {
+      const res = await fetch("api/status");
+      const j = await res.json();
+      $("status").textContent = j.output || (j.ok ? "OK" : "Keine Antwort vom Drucker");
+    } catch (e) { $("status").textContent = "Fehler: " + e.message; }
+  }
+
+  async function fonts(saved) {
+    try {
+      const res = await fetch("api/fonts");
+      const j = await res.json();
+      for (const f of j.fonts || []) {
+        const o = document.createElement("option"); o.value = f; o.textContent = f; $("font").appendChild(o);
+      }
+      if (saved.font) $("font").value = saved.font;
+    } catch { /* Standard reicht */ }
+  }
+
+  $("btnPreview").addEventListener("click", preview);
+  $("btnPrint").addEventListener("click", printLabel);
+  $("btnStatus").addEventListener("click", status);
+  $("text").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); printLabel(); } });
+
+  const saved = loadSettings();
+  fonts(saved);
+  status();
+</script>
+</body>
+</html>
