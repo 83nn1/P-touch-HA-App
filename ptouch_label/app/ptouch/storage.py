@@ -7,8 +7,9 @@ import os
 import re
 import threading
 import time
+import uuid
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 MAX_HISTORY = 30
 MAX_TEMPLATE_BYTES = 8 * 1024 * 1024
 
@@ -87,12 +88,31 @@ class Storage:
     def history(self) -> list[dict]:
         try:
             with open(self.history_file, encoding="utf-8") as fh:
-                return json.load(fh)
+                items = json.load(fh)
         except (OSError, ValueError):
             return []
+        if any("id" not in h for h in items):
+            # Einträge aus Versionen vor 0.4.0 bekommen einmalig eine ID
+            with _lock:
+                for h in items:
+                    h.setdefault("id", uuid.uuid4().hex[:12])
+                self._write_json(self.history_file, items)
+        return items
 
     def add_history(self, entry: dict):
         with _lock:
             items = self.history()
-            items.insert(0, {"time": int(time.time()), **entry})
+            items.insert(0, {"id": uuid.uuid4().hex[:12], "time": int(time.time()), **entry})
             self._write_json(self.history_file, items[:MAX_HISTORY])
+
+    def delete_history(self, entry_id: str | None = None):
+        """Einen Eintrag löschen, ohne ID den ganzen Verlauf."""
+        with _lock:
+            items = self.history()
+            if entry_id is None:
+                rest = []
+            else:
+                rest = [h for h in items if h.get("id") != entry_id]
+                if len(rest) == len(items):
+                    raise StorageError("Eintrag nicht gefunden")
+            self._write_json(self.history_file, rest)

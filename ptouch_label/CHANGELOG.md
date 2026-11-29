@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+- **Bandanzeige:** Oben in der Kopfzeile zeigt ein Bandmuster das eingelegte Band in echter Farbe
+  (Breite, Schrift- und Bandfarbe, z. B. „12 mm · Schwarz auf Weiß“), bei Fehlern gelb umrandet
+- **Steckdose:** Ist `power_switch` eingerichtet, zeigt ein Schalter in der Kopfzeile den Zustand der
+  Steckdose aus HA und schaltet sie ein/aus. Wird sie auch außerhalb (z. B. in HA) geschaltet, aktualisiert
+  sich die Anzeige innerhalb von 20 s. Ist die Steckdose an, der Drucker aber aus, erscheint „Drucker starten“
+- **Verlauf:** Einträge einzeln löschen (✕) oder den ganzen Verlauf leeren
+- API: `GET /api/power`, `DELETE /api/history/<id>`, `DELETE /api/history`; `/api/status` liefert `power_state`
+- Ausschalten von Hand stoppt den Leerlauf-Timer
+
 ## 0.3.3
 - Doku: genaue Menünamen im Printer Setting Tool (Stromversorgungseinstellungen)
 

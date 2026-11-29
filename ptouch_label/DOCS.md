@@ -25,6 +25,9 @@ dieselbe Technik nutzen PT-P750W, PT-E500/E550W, PT-H500 und PT-P710BT).
 - **Drucken:** Anzahl, Nummerierung, Schneiden (nach jedem Etikett, Kettendruck spart Band beim
   nächsten Druck, Halbschnitt, nicht schneiden), Spiegeln. Strg+Enter druckt.
 - **Vorlagen:** Speichern/Laden/Löschen oben im Bereich *Etikett*.
+- **Kopfzeile:** Bandmuster in echter Farbe mit Breite und Farben des eingelegten Bands; mit
+  `power_switch` ein Schalter für die Steckdose (zeigt den Zustand aus HA).
+- **Verlauf:** letzte 30 Drucke, mit *Laden* zurück in den Editor, mit ✕ einzeln löschen oder ganz leeren.
 - **Eigene Schriften:** unter *Drucker & Schriften* hochladen oder nach `/share/ptouch/fonts` kopieren.
 
 Hinweis: Der Drucker verbraucht vor jedem geschnittenen Etikett ca. 25 mm Band (Abstand Druckkopf ↔
@@ -84,7 +87,9 @@ Add-ons, lokal installiert: `local-ptouch-label`). Alle Antworten sind JSON.
 | POST | `/api/print` | Drucken |
 | GET | `/api/templates` | Vorlagen |
 | GET/PUT/DELETE | `/api/templates/<id>` | Vorlage laden/speichern/löschen |
+| GET | `/api/power` | Zustand der Steckdose (`on`/`off`), ohne den Drucker abzufragen |
 | POST | `/api/power` | Steckdose schalten: `{"state": "on"}` / `{"state": "off"}` |
+| DELETE | `/api/history/<id>`, `/api/history` | einen Verlaufseintrag bzw. den ganzen Verlauf löschen |
 | GET | `/api/fonts`, `/api/meta`, `/api/history` | Schriften, Bandbreiten/Barcodes, Verlauf |
 
 Body für `/api/print` (eins von `text`, `template`, `label`):
