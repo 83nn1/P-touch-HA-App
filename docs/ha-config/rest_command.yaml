@@ -5,6 +5,7 @@
 # Hostname: lokal installiert = local-ptouch-label
 #           aus GitHub-Repo    = siehe Info-Seite des Add-ons (z. B. 1a2b3c4d-ptouch-label)
 
+# Einfacher Text (wie in v0.1)
 ptouch_drucken:
   url: "http://local-ptouch-label:8099/api/print"
   method: POST
@@ -15,7 +16,18 @@ ptouch_drucken:
      "copies": {{ copies | default(1) | int }}
      {%- if fontsize is defined and (fontsize | int(0)) > 0 %}, "fontsize": {{ fontsize | int }}{% endif %}}
 
+# Gespeicherte Vorlage aus dem Editor mit Variablen, z. B. {inhalt}
+ptouch_vorlage:
+  url: "http://local-ptouch-label:8099/api/print"
+  method: POST
+  content_type: "application/json"
+  timeout: 90
+  payload: >-
+    {"template": {{ vorlage | tojson }},
+     "variables": {{ variablen | default({}) | tojson }},
+     "copies": {{ copies | default(1) | int }}}
+
 ptouch_status:
-  url: "http://local-ptouch-label:8099/api/status"
+  url: "http://local-ptouch-label:8099/api/status?refresh=1"
   method: GET
   timeout: 20

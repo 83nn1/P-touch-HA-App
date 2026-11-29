@@ -1,65 +1,101 @@
 #!/usr/bin/env python3
-"""P-touch Etiketten – Web-UI und HTTP-API rund um ptouch-print.
+"""P-touch Etiketten – Web-Editor und HTTP-API für Brother P-touch (PT-P700 u. a.).
 
-Endpunkte:
-  GET  /             Web-UI (über Ingress in der HA-Seitenleiste)
-  GET  /api/status   Ausgabe von `ptouch-print --info` (Drucker + Band)
-  GET  /api/fonts    Verfügbare Schriftfamilien (fontconfig)
-  POST /api/preview  PNG-Vorschau des Etiketts
-  POST /api/print    Etikett drucken
+Der Drucker wird direkt per USB angesprochen (eigener Treiber in ptouch/), das
+Etikett wird serverseitig gerendert. Vorschau und Druck nutzen denselben Code,
+die Vorschau ist also pixelgenau.
 
-JSON-Body für preview/print:
+Endpunkte (alle JSON):
+  GET    /api/status                Drucker, Band (Breite, Farbe), Fehler
+  GET    /api/meta                  Bandbreiten, Barcodetypen, Schnittmodi
+  GET    /api/fonts                 Schriftfamilien
+  POST   /api/fonts                 Schrift hochladen (multipart, Feld "file")
+  POST   /api/preview               Vorschau rendern
+  POST   /api/print                 Drucken
+  GET    /api/templates             Vorlagen auflisten
+  GET    /api/templates/<id>        Vorlage laden
+  PUT    /api/templates/<id>        Vorlage speichern   {"name", "label"}
+  DELETE /api/templates/<id>        Vorlage löschen
+  GET    /api/history               letzte Druckaufträge
+  POST   /api/power                 Drucker über Steckdose ein-/ausschalten {"state": "on"|"off"}
+
+Body für preview/print:
   {
-    "text":     "Zeile 1\\nZeile 2",   # oder "lines": ["Zeile 1", "Zeile 2"]
-    "fontsize": 32,                     # optional, leer/0/"auto" = automatisch
-    "font":     "DejaVu Sans:bold",     # optional, fontconfig-Name
-    "copies":   1                       # optional, 1–20 (nur print)
+    "label":     {...},              # Etikett (siehe ptouch/render.py), oder
+    "template":  "gefrierschrank",   # gespeicherte Vorlage
+    "text":      "Zeile 1\\nZeile 2", # Kurzform: einfacher Text
+    "variables": {"inhalt": "Suppe"},# Platzhalter {inhalt} im Text
+    "tape":      "auto" | 12,        # Bandbreite, auto = eingelegtes Band
+    "copies":    1,
+    "numbering": {"start": 1, "count": 5, "step": 1},   # {n} im Text
+    "cut":       "full" | "half" | "chain" | "none",
+    "mirror":    false
   }
 """
 
+from __future__ import annotations
+
+import base64
 import ipaddress
+import json
 import logging
 import os
-import subprocess
-import tempfile
 import threading
+import time
+import urllib.request
 
-from flask import Flask, Response, jsonify, request, send_from_directory
-from waitress import serve
+from flask import Flask, jsonify, request, send_from_directory
+from PIL import ImageFont
 
-PTOUCH = os.environ.get("PTOUCH_BIN", "/usr/local/bin/ptouch-print")
+from ptouch import fonts
+from ptouch import protocol as P
+from ptouch import render as R
+from ptouch.power import PowerManager, ha_service_caller, ha_state_getter
+from ptouch.printer import DryRunPrinter, PrinterError, PrinterNotFound, UsbPrinter
+from ptouch.storage import Storage, StorageError
+
 PORT = int(os.environ.get("PORT", "8099"))
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "info").upper()
 DEV_MODE = os.environ.get("DEV_MODE") == "1"
+DRY_RUN = os.environ.get("DRY_RUN", "false").lower() in ("1", "true", "yes")
+DATA_DIR = os.environ.get("DATA_DIR", "/data")
+SENSOR_INTERVAL = int(os.environ.get("SENSOR_INTERVAL", "0") or 0)
+SUPERVISOR_TOKEN = os.environ.get("SUPERVISOR_TOKEN")
+POWER_SWITCH = os.environ.get("POWER_SWITCH", "").strip()
+POWER_ON_TIMEOUT = int(os.environ.get("POWER_ON_TIMEOUT", "30") or 30)
+POWER_OFF_IDLE = int(os.environ.get("POWER_OFF_IDLE", "0") or 0)  # Minuten
+KEEP_AWAKE = int(os.environ.get("KEEP_AWAKE", "0") or 0)          # Minuten
+DEFAULT_TAPE = 12
+MAX_PAGES = 100
+STATUS_TTL = 20
 
-MAX_LINES = 4
-MAX_COPIES = 20
-MAX_LINE_LEN = 200
-TIMEOUT_S = 60
+ALLOWED_NET = ipaddress.ip_network("172.30.32.0/23")  # Ingress-Proxy + HA Core
 
-# Ingress-Proxy (172.30.32.2) und HA Core (172.30.32.1) liegen in diesem Netz.
-ALLOWED_NET = ipaddress.ip_network("172.30.32.0/23")
-
-logging.basicConfig(
-    level=getattr(logging, LOG_LEVEL, logging.INFO),
-    format="%(asctime)s %(levelname)s %(message)s",
-)
+logging.basicConfig(level=getattr(logging, LOG_LEVEL, logging.INFO),
+                    format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("ptouch")
 
 app = Flask(__name__, static_folder="static")
-usb_lock = threading.Lock()  # immer nur ein Zugriff auf den Drucker
+app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
+app.json.ensure_ascii = False
+
+storage = Storage(DATA_DIR)
+fonts.set_extra_dirs([storage.font_dir, "/share/ptouch/fonts"])
+printer = DryRunPrinter() if DRY_RUN else UsbPrinter()
+
+_status_cache = {"time": 0.0, "data": None, "error": None}
+_status_lock = threading.Lock()
 
 
-class JobError(ValueError):
-    """Ungültiger Druckauftrag (führt zu HTTP 400)."""
+class RequestError(ValueError):
+    pass
 
 
 # --------------------------------------------------------------------------- #
-# Hilfsfunktionen
+# Zugriff, Fehler
 # --------------------------------------------------------------------------- #
 @app.before_request
 def only_internal():
-    """Nur Anfragen aus dem internen Supervisor-Netz zulassen."""
     if DEV_MODE:
         return None
     try:
@@ -72,107 +108,147 @@ def only_internal():
     return jsonify(ok=False, error="Zugriff verweigert"), 403
 
 
-def run_ptouch(args):
-    """ptouch-print mit Lock ausführen, gibt (returncode, ausgabe) zurück."""
-    cmd = [PTOUCH, *args]
-    log.debug("Aufruf: %s", cmd)
-    with usb_lock:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT_S)
-    output = "\n".join(s for s in (proc.stdout.strip(), proc.stderr.strip()) if s)
-    log.debug("Exit %s: %s", proc.returncode, output)
-    return proc.returncode, output
-
-
-def parse_job(data):
-    """JSON-Body prüfen und in ein Job-Dict umwandeln."""
-    if not isinstance(data, dict):
-        raise JobError("JSON-Objekt erwartet")
-
-    lines = data.get("lines")
-    if lines is None:
-        lines = data.get("text", "")
-    if isinstance(lines, str):
-        lines = lines.replace("\r\n", "\n").split("\n")
-    if not isinstance(lines, list):
-        raise JobError("'lines' muss eine Liste oder 'text' ein String sein")
-
-    lines = [str(line) for line in lines]
-    while lines and not lines[-1].strip():
-        lines.pop()
-    while lines and not lines[0].strip():
-        lines.pop(0)
-    if not lines:
-        raise JobError("Kein Text angegeben")
-    if len(lines) > MAX_LINES:
-        raise JobError(f"Maximal {MAX_LINES} Zeilen möglich")
-    if any(len(line) > MAX_LINE_LEN for line in lines):
-        raise JobError(f"Maximal {MAX_LINE_LEN} Zeichen pro Zeile")
-
-    fontsize = data.get("fontsize")
-    if fontsize in (None, "", 0, "0", "auto"):
-        fontsize = None
-    else:
-        try:
-            fontsize = int(fontsize)
-        except (TypeError, ValueError):
-            raise JobError("'fontsize' muss eine Zahl sein") from None
-        if not 4 <= fontsize <= 200:
-            raise JobError("'fontsize' muss zwischen 4 und 200 liegen")
-
-    font = str(data.get("font") or "").strip() or None
-
-    try:
-        copies = int(data.get("copies") or 1)
-    except (TypeError, ValueError):
-        raise JobError("'copies' muss eine Zahl sein") from None
-    if not 1 <= copies <= MAX_COPIES:
-        raise JobError(f"'copies' muss zwischen 1 und {MAX_COPIES} liegen")
-
-    return {"lines": lines, "fontsize": fontsize, "font": font, "copies": copies}
-
-
-def build_args(job, png_path=None):
-    """Argumente für ptouch-print (Syntax ab v1.7: --text … --newline …).
-
-    Die Form --option=wert verhindert, dass Text mit führendem '-' als
-    Option interpretiert wird.
-    """
-    args = []
-    if job["font"]:
-        args.append(f"--font={job['font']}")
-    if job["fontsize"]:
-        args.append(f"--fontsize={job['fontsize']}")
-    if png_path:
-        args.append(f"--writepng={png_path}")
-
-    lines = [line if line.strip() else " " for line in job["lines"]]
-    args.append(f"--text={lines[0]}")
-    args.extend(f"--newline={line}" for line in lines[1:])
-    return args
-
-
-def get_job():
-    return parse_job(request.get_json(silent=True))
-
-
-# --------------------------------------------------------------------------- #
-# Fehlerbehandlung
-# --------------------------------------------------------------------------- #
-@app.errorhandler(JobError)
-def handle_job_error(err):
+@app.errorhandler(R.LabelError)
+@app.errorhandler(RequestError)
+@app.errorhandler(StorageError)
+def handle_bad_request(err):
     return jsonify(ok=False, error=str(err)), 400
 
 
-@app.errorhandler(subprocess.TimeoutExpired)
-def handle_timeout(_err):
-    log.error("ptouch-print hat nicht rechtzeitig geantwortet")
-    return jsonify(ok=False, error="Zeitüberschreitung beim Drucker"), 504
+@app.errorhandler(PrinterError)
+def handle_printer(err):
+    log.error("Drucker: %s", err)
+    return jsonify(ok=False, error=str(err)), 503
 
 
-@app.errorhandler(FileNotFoundError)
-def handle_missing_binary(_err):
-    log.error("ptouch-print nicht gefunden: %s", PTOUCH)
-    return jsonify(ok=False, error="ptouch-print ist nicht installiert"), 500
+@app.errorhandler(413)
+def handle_too_large(_err):
+    return jsonify(ok=False, error="Anfrage zu groß (max. 12 MB)"), 413
+
+
+# --------------------------------------------------------------------------- #
+# Hilfen
+# --------------------------------------------------------------------------- #
+def printer_status(max_age: float = STATUS_TTL) -> dict:
+    """Status mit kurzem Cache, damit die Live-Vorschau nicht ständig USB abfragt."""
+    with _status_lock:
+        if time.monotonic() - _status_cache["time"] < max_age:
+            if _status_cache["error"]:
+                raise _status_cache["error"]
+            return _status_cache["data"]
+        try:
+            data = printer.info()
+            _status_cache.update(time=time.monotonic(), data=data, error=None)
+            return data
+        except PrinterError as err:
+            _status_cache.update(time=time.monotonic(), data=None, error=err)
+            raise
+        except Exception as err:  # noqa: BLE001  (z. B. USB-Fehler)
+            wrapped = PrinterError(f"USB-Fehler: {err}")
+            _status_cache.update(time=time.monotonic(), data=None, error=wrapped)
+            raise wrapped from err
+
+
+power = PowerManager(POWER_SWITCH, ha_service_caller(SUPERVISOR_TOKEN),
+                     probe=lambda: printer_status(0), on_timeout=POWER_ON_TIMEOUT,
+                     idle_off_s=POWER_OFF_IDLE * 60, get_state=ha_state_getter(SUPERVISOR_TOKEN))
+
+
+def resolve_tape(value, for_print: bool) -> tuple[int, bool]:
+    """Bandbreite bestimmen. Gibt (mm, automatisch erkannt) zurück."""
+    if value in (None, "", "auto", 0, "0"):
+        try:
+            st = printer_status(0 if for_print else STATUS_TTL)
+            if st["tape_mm"] in P.TAPE_GEOMETRY:
+                return st["tape_mm"], True
+            if for_print:
+                raise PrinterError("Kein passendes Band eingelegt")
+        except PrinterError:
+            if for_print:
+                raise
+        return DEFAULT_TAPE, False
+    try:
+        tape = int(value)
+    except (TypeError, ValueError):
+        raise RequestError("'tape' muss 'auto' oder eine Bandbreite in mm sein") from None
+    if tape == 3:
+        tape = 4
+    if tape not in P.TAPE_GEOMETRY:
+        raise RequestError(f"Bandbreite {tape} mm wird nicht unterstützt")
+    return tape, False
+
+
+def parse_request() -> dict:
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise RequestError("JSON-Objekt erwartet")
+
+    label = body.get("label")
+    if label is None and body.get("template"):
+        tpl = storage.get_template(str(body["template"]))
+        label = tpl["label"]
+    if label is None and "text" in body:
+        # Kurzform (kompatibel zu v0.1): nur Text, "fontsize" in Pixeln
+        block = {"type": "text", "text": str(body["text"]), "align": "center"}
+        if body.get("font"):
+            block["font"] = str(body["font"]).split(":")[0]
+            block["bold"] = ":bold" in str(body["font"]).lower()
+        try:
+            px = int(body.get("fontsize") or 0)
+        except (TypeError, ValueError):
+            px = 0
+        if px > 0:
+            block["size"] = round(px / R.PT_TO_DOTS, 1)
+        label = {"blocks": [block]}
+    if not isinstance(label, dict):
+        raise RequestError("'label', 'template' oder 'text' angeben")
+
+    variables = body.get("variables") or {}
+    if not isinstance(variables, dict):
+        raise RequestError("'variables' muss ein Objekt sein")
+    variables = {str(k): v for k, v in variables.items()}
+
+    def as_int(name, default, lo, hi, src=body):
+        try:
+            v = int(src.get(name, default) if src.get(name) not in (None, "") else default)
+        except (TypeError, ValueError):
+            raise RequestError(f"'{name}' muss eine Zahl sein") from None
+        if not lo <= v <= hi:
+            raise RequestError(f"'{name}' muss zwischen {lo} und {hi} liegen")
+        return v
+
+    copies = as_int("copies", 1, 1, MAX_PAGES)
+    numbering = body.get("numbering") or None
+    if numbering is not None:
+        if not isinstance(numbering, dict):
+            raise RequestError("'numbering' muss ein Objekt sein")
+        numbering = {"start": as_int("start", 1, -999999, 999999, numbering),
+                     "count": as_int("count", 1, 1, MAX_PAGES, numbering),
+                     "step": as_int("step", 1, -1000, 1000, numbering)}
+    cut = body.get("cut") or label.get("cut") or "full"
+    if cut not in P.CUT_MODES:
+        raise RequestError(f"'cut' muss einer von {', '.join(P.CUT_MODES)} sein")
+    return {"label": label, "variables": variables, "copies": copies, "numbering": numbering,
+            "cut": cut, "mirror": bool(body.get("mirror", label.get("mirror", False))),
+            "tape": body.get("tape", label.get("tape", "auto")),
+            "template": body.get("template")}
+
+
+def page_variables(job: dict) -> list[dict]:
+    pages = []
+    numbers = [None]
+    if job["numbering"]:
+        n = job["numbering"]
+        numbers = [n["start"] + i * n["step"] for i in range(n["count"])]
+    for num in numbers:
+        for _ in range(job["copies"]):
+            v = dict(job["variables"])
+            if num is not None:
+                v.setdefault("n", num)
+            pages.append(v)
+    if len(pages) > MAX_PAGES:
+        raise RequestError(f"Maximal {MAX_PAGES} Etiketten pro Auftrag")
+    return pages
 
 
 # --------------------------------------------------------------------------- #
@@ -185,50 +261,202 @@ def index():
 
 @app.get("/api/status")
 def status():
-    code, output = run_ptouch(["--info"])
-    return jsonify(ok=code == 0, output=output)
+    force = request.args.get("refresh") == "1"
+    extra = {"power_switch": power.entity}
+    try:
+        data = printer_status(0 if force else 3)
+        return jsonify(ok=True, **data, **extra)
+    except PrinterError as err:
+        return jsonify(ok=False, error=str(err), off=isinstance(err, PrinterNotFound), **extra)
+
+
+@app.post("/api/power")
+def power_switch():
+    body = request.get_json(silent=True) or {}
+    if body.get("state") == "off":
+        power.turn_off()
+        with _status_lock:
+            _status_cache["time"] = 0
+        return jsonify(ok=True, state="off")
+    data = power.turn_on()
+    return jsonify(ok=True, state="on", **data)
+
+
+@app.get("/api/meta")
+def meta():
+    return jsonify(
+        tapes=[{"mm": mm, "label": "3,5 mm" if mm == 4 else f"{mm} mm", "dots": g[1]}
+               for mm, g in sorted(P.TAPE_GEOMETRY.items())],
+        barcodes=[{"id": k, "name": v} for k, v in R.BARCODES.items()],
+        cut_modes=list(P.CUT_MODES), dpi=P.DPI, dry_run=DRY_RUN,
+        min_length_mm=round(P.dots_to_mm(P.MIN_LENGTH_DOTS), 1),
+    )
 
 
 @app.get("/api/fonts")
-def fonts():
+def list_fonts():
+    return jsonify(fonts=fonts.families(), default=fonts.DEFAULT_FAMILY)
+
+
+@app.post("/api/fonts")
+def upload_font():
+    f = request.files.get("file")
+    if not f or not f.filename:
+        raise RequestError("Keine Datei")
+    name = os.path.basename(f.filename)
+    if not name.lower().endswith((".ttf", ".otf")):
+        raise RequestError("Nur .ttf oder .otf")
+    path = os.path.join(storage.font_dir, name)
+    f.save(path)
     try:
-        proc = subprocess.run(
-            ["fc-list", ":", "family"], capture_output=True, text=True, timeout=10
-        )
-        families = sorted(
-            {line.split(",")[0].strip() for line in proc.stdout.splitlines() if line.strip()}
-        )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        families = []
-    return jsonify(fonts=families)
+        family, style = ImageFont.truetype(path, 10).getname()
+    except OSError:
+        os.remove(path)
+        raise RequestError("Datei ist keine gültige Schrift") from None
+    fonts.set_extra_dirs([storage.font_dir, "/share/ptouch/fonts"])
+    return jsonify(ok=True, family=family, style=style)
 
 
 @app.post("/api/preview")
 def preview():
-    job = get_job()
-    with tempfile.TemporaryDirectory() as tmp:
-        png = os.path.join(tmp, "preview.png")
-        code, output = run_ptouch(build_args(job, png))
-        if code != 0 or not os.path.exists(png):
-            return jsonify(ok=False, error=output or "Keine Vorschau erzeugt"), 502
-        with open(png, "rb") as fh:
-            data = fh.read()
-    return Response(data, mimetype="image/png", headers={"Cache-Control": "no-store"})
+    job = parse_request()
+    tape, detected = resolve_tape(job["tape"], for_print=False)
+    pages = page_variables(job)
+    rendered = R.render(job["label"], tape, pages[0])
+    png = R.preview_png(rendered, job["mirror"])
+    return jsonify(
+        ok=True, image="data:image/png;base64," + base64.b64encode(png).decode(),
+        width=rendered.image.width, height=rendered.image.height, tape_mm=tape,
+        tape_detected=detected, margin_mm=rendered.margin_mm, length_mm=rendered.length_mm,
+        warnings=rendered.warnings, count=len(pages),
+    )
 
 
 @app.post("/api/print")
 def print_label():
-    job = get_job()
-    output = ""
-    for i in range(job["copies"]):
-        code, output = run_ptouch(build_args(job))
-        if code != 0:
-            log.error("Druck fehlgeschlagen (%d/%d): %s", i + 1, job["copies"], output)
-            return jsonify(ok=False, printed=i, error=output or "Druck fehlgeschlagen"), 502
-    log.info("Gedruckt (%dx): %s", job["copies"], " | ".join(job["lines"]))
-    return jsonify(ok=True, printed=job["copies"], output=output)
+    job = parse_request()
+    if power.configured:
+        power.ensure_on()
+    tape, _ = resolve_tape(job["tape"], for_print=True)
+    pages = page_variables(job)
+    columns, warnings = [], []
+    margin_mm = 2.0
+    for v in pages:
+        rendered = R.render(job["label"], tape, v)
+        margin_mm = rendered.margin_mm
+        warnings = rendered.warnings
+        columns.append(P.image_to_columns(rendered.image, tape))
+    data = P.build_job(columns, P.JobOptions(tape_mm=tape, cut=job["cut"], margin_mm=margin_mm,
+                                             mirror=job["mirror"]))
+    log.debug("Auftrag: %d Etiketten, %d Bytes", len(pages), len(data))
+    result = printer.print_job(data, len(pages), expected_tape=tape)
+    with _status_lock:
+        _status_cache["time"] = 0
+    power.touch()
+    storage.add_history({
+        "label": job["label"] if len(json.dumps(job["label"])) < 200_000 else None,
+        "template": job["template"], "variables": job["variables"], "count": len(pages),
+        "tape_mm": tape, "summary": summarize(job["label"]),
+    })
+    log.info("Gedruckt: %d Etikett(en) auf %d mm", len(pages), tape)
+    return jsonify(ok=True, warnings=warnings, **result)
+
+
+def summarize(label: dict) -> str:
+    parts = []
+    for b in label.get("blocks", []):
+        if b.get("type") == "text":
+            lines = b.get("lines") or str(b.get("text", "")).split("\n")
+            parts.append(" / ".join(str(x) for x in lines if str(x).strip()))
+        elif b.get("type") in ("barcode", "qr"):
+            parts.append(f"[{b['type']}: {b.get('data', '')}]")
+        elif b.get("type") == "image":
+            parts.append("[Bild]")
+    return " · ".join(p for p in parts if p)[:200]
+
+
+@app.get("/api/templates")
+def templates():
+    return jsonify(templates=storage.list_templates())
+
+
+@app.get("/api/templates/<tpl_id>")
+def get_template(tpl_id):
+    return jsonify(ok=True, **storage.get_template(tpl_id))
+
+
+@app.put("/api/templates/<tpl_id>")
+def put_template(tpl_id):
+    body = request.get_json(silent=True) or {}
+    label = body.get("label")
+    if not isinstance(label, dict):
+        raise RequestError("'label' fehlt")
+    R.render(label, DEFAULT_TAPE if label.get("tape") in (None, "auto") else int(label["tape"]))
+    saved = storage.save_template(body.get("name") or tpl_id, label, body.get("variables"))
+    return jsonify(ok=True, **saved)
+
+
+@app.delete("/api/templates/<tpl_id>")
+def delete_template(tpl_id):
+    storage.delete_template(tpl_id)
+    return jsonify(ok=True)
+
+
+@app.get("/api/history")
+def history():
+    return jsonify(history=storage.history())
+
+
+# --------------------------------------------------------------------------- #
+# Sensor in Home Assistant (optional)
+# --------------------------------------------------------------------------- #
+def publish_sensor_loop():
+    url = "http://supervisor/core/api/states/sensor.ptouch_band"
+    while True:
+        try:
+            st = printer_status(SENSOR_INTERVAL / 2)
+            state = st["tape_label"] if not st["errors"] else st["errors"][0]
+            attrs = {"friendly_name": "P-touch Band", "icon": "mdi:label-outline",
+                     "tape_mm": st["tape_mm"], "tape_color": st["tape_color"],
+                     "text_color": st["text_color"], "media_type": st["media_type"],
+                     "model": st.get("model"), "errors": st["errors"], "online": True}
+        except Exception as err:  # noqa: BLE001
+            state = "aus" if isinstance(err, PrinterNotFound) else "offline"
+            attrs = {"friendly_name": "P-touch Band", "icon": "mdi:label-off-outline",
+                     "online": False, "error": str(err)}
+        try:
+            req = urllib.request.Request(
+                url, data=json.dumps({"state": state, "attributes": attrs}).encode(),
+                headers={"Authorization": f"Bearer {SUPERVISOR_TOKEN}",
+                         "Content-Type": "application/json"}, method="POST")
+            urllib.request.urlopen(req, timeout=10).close()
+        except Exception as err:  # noqa: BLE001
+            log.debug("Sensor nicht aktualisiert: %s", err)
+        time.sleep(SENSOR_INTERVAL)
+
+
+def keep_awake_loop():
+    """Experimentell: regelmäßige Statusabfrage, damit der Drucker nicht in Auto-Aus geht."""
+    while True:
+        time.sleep(KEEP_AWAKE * 60)
+        try:
+            printer_status(0)
+            log.debug("Wachhalten: Drucker abgefragt")
+        except PrinterError:
+            pass
 
 
 if __name__ == "__main__":
-    log.info("Starte Web-UI auf Port %d", PORT)
+    from waitress import serve
+
+    if SENSOR_INTERVAL > 0 and SUPERVISOR_TOKEN:
+        threading.Thread(target=publish_sensor_loop, daemon=True).start()
+        log.info("Sensor sensor.ptouch_band wird alle %d s aktualisiert", SENSOR_INTERVAL)
+    if KEEP_AWAKE > 0:
+        threading.Thread(target=keep_awake_loop, daemon=True).start()
+        log.info("Wachhalten: Statusabfrage alle %d min", KEEP_AWAKE)
+    if power.configured:
+        log.info("Einschalt-Automatik über %s (Ausschalten nach %s)", power.entity,
+                 f"{POWER_OFF_IDLE} min Leerlauf" if POWER_OFF_IDLE else "nie")
+    log.info("Starte Web-UI auf Port %d%s", PORT, " (Trockenlauf)" if DRY_RUN else "")
     serve(app, host="0.0.0.0", port=PORT, threads=4)

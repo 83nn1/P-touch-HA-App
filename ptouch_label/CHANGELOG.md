@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.3.3
+- Doku: genaue Menünamen im Printer Setting Tool (Stromversorgungseinstellungen)
+
+## 0.3.2
+- Steckdosen-Automatik (`power_switch`) ist wieder der empfohlene Weg: Der PT-P700 lässt sich im
+  Brother Printer Setting Tool so einstellen, dass er bei Netzanschluss automatisch startet
+- Ist die Steckdose schon an, der Drucker aber per Auto-Aus aus, wird die Steckdose kurz aus- und
+  wieder eingeschaltet (Zustand wird aus HA gelesen; sonst nach halber Wartezeit)
+- Doku: Schritt-für-Schritt-Anleitung für Printer Setting Tool und Steckdose
+
+## 0.3.1
+- Doku: Der PT-P700 startet bei Strom-an nicht von selbst, die Steckdosen-Automatik (`power_switch`)
+  hilft bei ihm daher nicht. Empfohlen ist jetzt, Auto-Aus im Drucker per Brother Printer Setting Tool
+  abzuschalten (Schritt-für-Schritt-Anleitung)
+- Fehlermeldung beim Einschalten über die Steckdose verweist auf diese Anleitung
+
+## 0.3.0
+- **Einschalt-Automatik:** Mit der Option `power_switch` (z. B. eine schaltbare Steckdose) schaltet das
+  Add-on den Drucker vor dem Druck ein, wartet bis er am USB antwortet und schaltet ihn optional nach
+  `power_off_idle` Minuten Leerlauf wieder aus
+- Knopf *Einschalten* in der Oberfläche, `POST /api/power`
+- Statusanzeige unterscheidet „Drucker aus“ von anderen Fehlern, Sensor meldet `aus`
+- Experimentell: `keep_awake` fragt den Drucker regelmäßig ab, um Auto-Aus zu verhindern
+- Doku: drei Wege gegen das automatische Abschalten
+
+## 0.2.0
+- **Eigener USB-Treiber** (Python/pyusb) statt ptouch-print: Brother-Rasterprotokoll direkt,
+  Statusabfrage mit Bandbreite, Bandfarbe, Schriftfarbe und Fehlern (Abdeckung offen, kein Band …)
+- **Etiketten-Editor** in der Seitenleiste mit Live-Vorschau in Bandfarbe, pixelgenau wie gedruckt
+- Blöcke nebeneinander wie im P-touch Editor: Text, Barcode, QR-Code, Bild, Linie, Abstand
+- Text: Schriftart, Größe in pt oder automatisch, fett, kursiv, unterstrichen, durchgestrichen,
+  Zeilenausrichtung, Zeilenabstand, Drehung, invertiert
+- Barcodes: Code 128, Code 39, EAN-13, EAN-8, UPC-A, ITF, ISBN-13, GS1-128
+- Bilder mit Schwellwert, Kontrast oder Dithering
+- Etikett: Bandbreite automatisch oder fest, feste Länge, Rand, Ausrichtung, Rahmen, invertiert
+- Drucken: Anzahl, Nummerierung `{n}`, Kettendruck, Halbschnitt, ohne Schnitt, Spiegeln;
+  mehrere Etiketten in einem Auftrag
+- Platzhalter `{date}`, `{time}`, eigene Variablen über die API
+- Vorlagen speichern/laden (`/data/templates`), Druckverlauf, eigene Schriften hochladen
+- Optionaler Sensor `sensor.ptouch_band` (eingelegtes Band, Fehler)
+- Trockenlauf-Option zum Testen ohne Drucker
+- API bleibt kompatibel zu 0.1 (`{"text": …, "copies": …, "fontsize": …}`)
+
 ## 0.1.0
 - Erstes Grundgerüst
 - ptouch-print v1.9 wird beim Build aus dem Quellcode gebaut
