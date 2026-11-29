@@ -394,7 +394,20 @@ function seriesPlan(label) {
     const has = usesVar(label, ["n"]);
     return { auto: !has, label: has ? label : withNumber(label) };
   }
-  return { label };
+  return splitCut(label);
+}
+
+// {cut} im Text: an dieser Stelle schneiden, also mehrere Etiketten in einem Druck
+const CUT_RE = /\{cut\}/i;
+function splitCut(label) {
+  const i = label.blocks.findIndex((b) => b.type === "text" && CUT_RE.test(b.text || ""));
+  if (i < 0) return { label };
+  const rows = b2rows(label.blocks[i].text);
+  const blocks = label.blocks.map((b, j) => (j === i ? { ...b, text: "{wert}" } : b));
+  return { rows, label: { ...label, blocks }, cut: true };
+}
+function b2rows(text) {
+  return text.split(/\{cut\}/i).map((t) => t.replace(/^\n+|\n+$/g, "")).filter((t) => t.trim()).map((t) => ({ wert: t }));
 }
 
 function setSeriesMode(mode) {
@@ -424,9 +437,12 @@ function renderSeries() {
 function updateSeriesHint() {
   const hint = $("#seriesHint");
   const mode = state.series.mode;
-  hint.hidden = mode === "off";
-  if (mode === "off") return;
   const plan = seriesPlan(cleanLabel());
+  hint.hidden = mode === "off" && !plan.cut;
+  if (mode === "off") {
+    if (plan.cut) hint.textContent = `${plan.rows.length} Etiketten durch {cut}, alle in einem Druck. Mit Schneiden „Ein Streifen mit Schnittlinien“ wird nur eine gestrichelte Linie gedruckt.`;
+    return;
+  }
   if (mode === "list") {
     const n = plan.rows.length;
     hint.textContent = `${n} Etikett${n === 1 ? "" : "en"}: jede Zeile im ersten Text wird ein eigenes Etikett. `
@@ -520,19 +536,34 @@ function renderBlocks() {
 // Platzhalter-Liste im Textblock (antippen = einfügen)
 // --------------------------------------------------------------------------- //
 const PH_KEY = "ptouch.phOpen";
+const MONATE = ["Jänner", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
+}
 function placeholderList() {
   const now = new Date(), p2 = (x) => String(x).padStart(2, "0");
   const d = `${p2(now.getDate())}.${p2(now.getMonth() + 1)}.${now.getFullYear()}`;
   const t = `${p2(now.getHours())}:${p2(now.getMinutes())}`;
+  const fmt = (x) => `${p2(x.getDate())}.${p2(x.getMonth() + 1)}.${x.getFullYear()}`;
+  const plusDays = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+  const plusMonths = (n) => new Date(now.getFullYear(), now.getMonth() + n, 1);
   return [
     ["{date}", `Heutiges Datum, z. B. ${d}`],
     ["{time}", `Uhrzeit, z. B. ${t}`],
     ["{datetime}", `Datum und Uhrzeit, z. B. ${d} ${t}`],
     ["{date:%Y-%m-%d}", `Datum andersrum, z. B. ${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`],
-    ["{date:%m/%Y}", `Monat und Jahr, z. B. ${p2(now.getMonth() + 1)}/${now.getFullYear()} (Haltbarkeit)`],
+    ["{date:%m/%Y}", `Monat und Jahr, z. B. ${p2(now.getMonth() + 1)}/${now.getFullYear()}`],
+    ["{date+30}", `Datum in 30 Tagen, z. B. ${fmt(plusDays(30))} (Zahl änderbar)`],
+    ["{date+6m:%m/%Y}", `Monat in 6 Monaten, z. B. ${p2(plusMonths(6).getMonth() + 1)}/${plusMonths(6).getFullYear()} (Haltbarkeit; w = Wochen, y = Jahre)`],
+    ["{weekday}", `Wochentag, z. B. ${["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][now.getDay()]}`],
+    ["{month} {year}", `Monat ausgeschrieben und Jahr, z. B. ${MONATE[now.getMonth()]} ${now.getFullYear()}`],
+    ["{kw}", `Kalenderwoche, z. B. ${isoWeek(now)}`],
     ["{n}", "Laufende Nummer 1, 2, 3 … (bei „Nummern“)"],
     ["{n:03d}", "Nummer dreistellig 001, 002 … (bei „Nummern“)"],
     ["{wert}", "Die Zeile aus der Liste (bei „Jede Zeile eins“)"],
+    ["{cut}", "Hier schneiden: der Text danach wird ein eigenes Etikett, alles in einem Druck"],
   ];
 }
 
@@ -542,7 +573,7 @@ function placeholderPicker(ta) {
   try { det.open = localStorage.getItem(PH_KEY) === "1"; } catch { /* egal */ }
   det.addEventListener("toggle", () => { try { localStorage.setItem(PH_KEY, det.open ? "1" : "0"); } catch { /* egal */ } });
   const sum = document.createElement("summary");
-  sum.textContent = "Platzhalter einfügen";
+  sum.innerHTML = '<span class="ph-icon">{ }</span> Platzhalter einfügen <span class="ph-sub">Datum, Nummer, Schnitt …</span>';
   const ul = document.createElement("ul");
   for (const [ph, desc] of placeholderList()) {
     const li = document.createElement("li");
@@ -584,6 +615,7 @@ function requestBody(forPreview = false) {
     if (!plan.rows.length && !forPreview) throw new Error("Die Serienliste ist leer");
     if (plan.rows.length) body.series = plan.rows;
   }
+  if (plan.cut) body.series = plan.rows;
   if (forPreview) body.page = state.page;
   return body;
 }
@@ -592,7 +624,7 @@ let previewTimer = null;
 let previewSeq = 0;
 function changed() {
   saveDraft();
-  if (state.series.mode !== "off") updateSeriesHint();
+  updateSeriesHint();
   clearTimeout(previewTimer);
   previewTimer = setTimeout(preview, 250);
 }

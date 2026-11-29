@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.4
+- „Platzhalter einfügen“ ist jetzt ein farbiger Knopf unter dem Textfeld und nicht mehr zu übersehen
+- **`{cut}`**: an dieser Stelle schneiden. Der Text danach wird ein eigenes Etikett, alles in einem Druck
+  (mit „Ein Streifen mit Schnittlinien“ nur eine gestrichelte Linie)
+- **Datum mit Versatz:** `{date+30}` (in 30 Tagen), `{date+2w}`, `{date+6m:%m/%Y}`, `{date-1y}`; geht auch bei `{datetime}`
+- Neue Platzhalter: `{weekday}` (Wochentag), `{month}` (Monat ausgeschrieben), `{year}`, `{kw}` (Kalenderwoche)
+
 ## 0.6.3
 - **Drucken im Bereich Inhalt:** Anzahl, Schneiden, Spiegeln und der Druckknopf stehen jetzt unten in *Inhalt*,
   keine eigene Karte mehr

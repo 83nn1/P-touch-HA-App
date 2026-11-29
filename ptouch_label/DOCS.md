@@ -24,7 +24,7 @@ dieselbe Technik nutzen PT-P750W, PT-E500/E550W, PT-H500 und PT-P710BT).
   - *Symbol*: Drucker, Steckdose, Sicherung, Schneeflocke, Medikament … (Material Design Icons)
   - *Linie*, *Abstand*
 - **Vorlagen-Galerie:** fertige Vorlagen, Vorschau auf dem eingelegten Band, Antippen übernimmt sie.
-- **Platzhalter:** im Textblock unter „Platzhalter einfügen“ aufklappen und antippen, oder tippen: `{date}`, `{time}`, `{datetime}`, `{date:%Y-%m-%d}`, `{n}` / `{n:03d}`
+- **Platzhalter:** im Textblock unter „Platzhalter einfügen“ aufklappen und antippen, oder tippen: `{date}`, `{time}`, `{datetime}`, `{date:%Y-%m-%d}`, `{date+30}` / `{date+6m:%m/%Y}` (Datum mit Versatz in Tagen, w Wochen, m Monaten, y Jahren), `{weekday}`, `{month}`, `{year}`, `{kw}`, `{cut}` (hier schneiden, Rest wird eigenes Etikett), `{n}` / `{n:03d}`
   (Nummerierung) und eigene Variablen wie `{inhalt}` für Automationen.
 - **Mehrere Etiketten:** im Bereich *Inhalt* oben „Etiketten: Ein Etikett / Jede Zeile eins / Nummern“.
   Bei *Jede Zeile eins* ist das erste Textfeld die Liste: jede Zeile wird ein eigenes Etikett

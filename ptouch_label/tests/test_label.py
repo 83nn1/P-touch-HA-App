@@ -441,3 +441,16 @@ def test_substitute_nested_value():
     assert out.startswith("Gulasch ") and "{date}" not in out
     # kein Endlos-Selbstbezug
     assert R.substitute("{wert}", {"wert": "{wert}"}, now) == "{wert}"
+
+
+def test_substitute_extra():
+    now = dt.datetime(2026, 1, 31, 8, 0)  # Samstag
+    assert R.substitute("{date+30}", now=now) == "02.03.2026"
+    assert R.substitute("{date+1m}", now=now) == "28.02.2026"
+    assert R.substitute("{date+6m:%m/%Y}", now=now) == "07/2026"
+    assert R.substitute("{date-1y}", now=now) == "31.01.2025"
+    assert R.substitute("{date+2w}", now=now) == "14.02.2026"
+    assert R.substitute("{weekday}, {month} {year}", now=now) == "Samstag, Jänner 2026"
+    assert R.substitute("KW {kw}", now=now) == "KW 5"
+    assert R.substitute("A{cut}B", now=now) == "AB"
+    assert R.substitute("{inhalt+1}", {"inhalt": "x"}, now) == "{inhalt+1}"
