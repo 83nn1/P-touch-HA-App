@@ -79,9 +79,15 @@
     <div id="seriesNumbers" class="grid" hidden></div>
     <p class="hint series-hint" id="seriesHint"></p>
     <div id="blocks" class="blocks"></div>
-    <p class="hint">Platzhalter im Text: <code>{date}</code>, <code>{time}</code>, <code>{date:%Y-%m-%d}</code>,
-      <code>{n}</code> bzw. <code>{n:03d}</code> für Nummern, <code>{wert}</code> für die Zeile einer Serienliste,
-      oder eigene wie <code>{inhalt}</code> (per API/Automation).</p>
+    <div class="print-part">
+    <h2 class="print-head">Drucken</h2>
+    <div class="grid" id="printFields"></div>
+    <div class="actions">
+      <button id="btnPrint" class="primary">Drucken</button>
+      <span class="muted">Strg+Enter</span>
+    </div>
+    <div id="printMsg" class="msg"></div>
+    </div>
   </section>
 
   <section class="card" aria-label="Etikett">
@@ -99,15 +105,6 @@
     </details>
   </section>
 
-  <section class="card print-card" aria-label="Drucken">
-    <h2>Drucken</h2>
-    <div class="grid" id="printFields"></div>
-    <div class="actions">
-      <button id="btnPrint" class="primary">Drucken</button>
-      <span class="muted">Strg+Enter</span>
-    </div>
-    <div id="printMsg" class="msg"></div>
-  </section>
 
   <section class="card" aria-label="Verlauf">
     <details>

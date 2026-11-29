@@ -24,7 +24,7 @@ dieselbe Technik nutzen PT-P750W, PT-E500/E550W, PT-H500 und PT-P710BT).
   - *Symbol*: Drucker, Steckdose, Sicherung, Schneeflocke, Medikament … (Material Design Icons)
   - *Linie*, *Abstand*
 - **Vorlagen-Galerie:** fertige Vorlagen, Vorschau auf dem eingelegten Band, Antippen übernimmt sie.
-- **Platzhalter:** `{date}`, `{time}`, `{datetime}`, `{date:%Y-%m-%d}`, `{n}` / `{n:03d}`
+- **Platzhalter:** im Textblock unter „Platzhalter einfügen“ aufklappen und antippen, oder tippen: `{date}`, `{time}`, `{datetime}`, `{date:%Y-%m-%d}`, `{n}` / `{n:03d}`
   (Nummerierung) und eigene Variablen wie `{inhalt}` für Automationen.
 - **Mehrere Etiketten:** im Bereich *Inhalt* oben „Etiketten: Ein Etikett / Jede Zeile eins / Nummern“.
   Bei *Jede Zeile eins* ist das erste Textfeld die Liste: jede Zeile wird ein eigenes Etikett
@@ -32,7 +32,7 @@ dieselbe Technik nutzen PT-P750W, PT-E500/E550W, PT-H500 und PT-P710BT).
   wird die Nummer an den ersten Text angehängt. In der Vorschau mit ‹ › blättern.
 - **Streifen:** Schnitt „Ein Streifen mit Schnittlinien“ druckt alle Etiketten einer Serie am Stück mit
   gestrichelten Linien zum Abschneiden, z. B. Fach-Beschriftungen.
-- **Drucken:** Anzahl, Schneiden (nach jedem Etikett, Kettendruck spart Band beim
+- **Drucken** (unten im Bereich *Inhalt*): Anzahl, Schneiden (nach jedem Etikett, Kettendruck spart Band beim
   nächsten Druck, Halbschnitt, nicht schneiden), Spiegeln. Strg+Enter druckt.
 - **Vorlagen:** Speichern/Laden/Löschen oben im Bereich *Etikett*.
 - **Kopfzeile:** Bandmuster in echter Farbe mit Breite und Farben des eingelegten Bands; mit

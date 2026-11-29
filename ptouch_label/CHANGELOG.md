@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.3
+- **Drucken im Bereich Inhalt:** Anzahl, Schneiden, Spiegeln und der Druckknopf stehen jetzt unten in *Inhalt*,
+  keine eigene Karte mehr
+- **Platzhalter-Liste im Textblock:** aufklappbar unter dem Textfeld, jeder Platzhalter mit Beschreibung und
+  Beispiel; Antippen fügt ihn an der Cursorposition ein. Auf/zu wird gemerkt
+
 ## 0.6.2
 - Bereich *Etikett* lässt sich auf- und zuklappen wie *Verlauf* (Zustand wird gemerkt)
 - Beispiel in der leeren Liste: „Etikett 1, Etikett 2 …“
