@@ -21,7 +21,9 @@ const newLabel = () => ({ tape: "auto", length: 0, margin: 2, gap: 2, align: "ce
 
 let state = {
   label: newLabel(),
-  print: { copies: 1, numbering: false, start: 1, count: 5, step: 1, cut: "full", mirror: false },
+  print: { copies: 1, start: 1, count: 5, step: 1, cut: "full", mirror: false },
+  series: { mode: "off", text: "", header: false },
+  page: 0,
   collapsed: {},
 };
 let meta = { tapes: [], barcodes: [], cut_modes: [] };
@@ -138,10 +140,12 @@ const PRINT_FIELDS = [
     ["full", "Nach jedem Etikett"], ["chain", "Kettendruck (Band sparen)"],
     ["half", "Halbschnitt (falls unterstützt)"], ["none", "Nicht schneiden"]] },
   { key: "mirror", label: "Spiegeln", type: "checkbox" },
-  { key: "numbering", label: "Nummerierung {n}", type: "checkbox" },
-  { key: "start", label: "Startwert", type: "number", when: (o) => o.numbering },
-  { key: "count", label: "Etiketten", type: "number", min: 1, max: 100, when: (o) => o.numbering },
-  { key: "step", label: "Schrittweite", type: "number", when: (o) => o.numbering },
+];
+
+const NUMBER_FIELDS = [
+  { key: "start", label: "Erste Nummer", type: "number" },
+  { key: "count", label: "Wie viele Etiketten", type: "number", min: 1, max: 100 },
+  { key: "step", label: "Schrittweite", type: "number" },
 ];
 
 async function readImage(file) {
@@ -232,10 +236,134 @@ function renderLabelFields() {
 }
 
 function renderPrintFields() {
-  fill($("#printFields"), PRINT_FIELDS, state.print, (def) => {
-    if (def.key === "numbering") renderPrintFields();
-    changed();
+  const defs = PRINT_FIELDS.map((d) => d.key === "copies" && state.series.mode !== "off"
+    ? { ...d, label: "Anzahl je Etikett" } : d);
+  fill($("#printFields"), defs, state.print, () => changed());
+  renderSeries();
+}
+
+// --------------------------------------------------------------------------- //
+// Serienetiketten: Liste (eine Zeile pro Etikett) oder Nummern
+// --------------------------------------------------------------------------- //
+function detectSep(line) {
+  let best = null, max = 0;
+  for (const sep of ["\t", ";", ","]) {
+    const n = line.split(sep).length - 1;
+    if (n > max) { max = n; best = sep; }
+  }
+  return best;
+}
+
+function splitRow(line, sep) {
+  // einfache CSV-Felder, auch "in Anführungszeichen; mit Trennzeichen"
+  const out = []; let cur = "", q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') q = false;
+      else cur += ch;
+    } else if (ch === '"' && cur.trim() === "") { q = true; cur = ""; }
+    else if (ch === sep) { out.push(cur.trim()); cur = ""; }
+    else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+const cleanVar = (name, i) => (name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/ß/g, "ss").replace(/\W+/g, "_").replace(/^_+|_+$/g, "").toLowerCase() || `spalte${i + 1}`;
+const lineBreaks = (v) => String(v).replace(/\s*\|\s*/g, "\n");
+
+/** Zeilen der Liste → [{wert, spalten…}], dazu die Platzhalternamen. */
+function seriesRows() {
+  const lines = state.series.text.split(/\r?\n/).filter((l) => l.trim());
+  if (!state.series.header || lines.length < 1) {
+    return { rows: lines.map((l) => ({ wert: lineBreaks(l.trim()) })), names: ["wert"] };
+  }
+  const sep = detectSep(lines[0]);
+  const head = sep ? splitRow(lines[0], sep).map(cleanVar) : [cleanVar(lines[0], 0)];
+  const rows = lines.slice(1).map((l) => {
+    const cells = sep ? splitRow(l, sep) : [l.trim()];
+    const r = { wert: lineBreaks(cells[0] || "") };
+    head.forEach((h, i) => { r[h] = lineBreaks(cells[i] || ""); });
+    return r;
   });
+  return { rows, names: ["wert", ...head] };
+}
+
+const usesVar = (label, names) => label.blocks.some((b) =>
+  names.some((n) => new RegExp(`\\{${n}(:[^{}]*)?\\}`).test(`${b.text || ""} ${b.data || ""}`)));
+
+/** Kommt kein Platzhalter vor, wird der erste Text (sonst Barcode/QR) zum Platzhalter. */
+function withPlaceholder(label, name) {
+  const blocks = label.blocks.map((b) => ({ ...b }));
+  const t = blocks.find((b) => b.type === "text");
+  const code = blocks.find((b) => b.type === "barcode" || b.type === "qr");
+  if (name === "n" && t && t.text.trim()) t.text = `${t.text} {n}`;
+  else if (t) t.text = `{${name}}`;
+  else if (code) code.data = `{${name}}`;
+  else blocks.unshift({ ...DEFAULTS.text(), text: `{${name}}` });
+  return { ...label, blocks };
+}
+
+function seriesPlan(label) {
+  const mode = state.series.mode;
+  if (mode === "list") {
+    const { rows, names } = seriesRows();
+    const has = usesVar(label, names);
+    return { rows, names, auto: !has, label: has ? label : withPlaceholder(label, "wert") };
+  }
+  if (mode === "numbers") {
+    const has = usesVar(label, ["n"]);
+    return { auto: !has, label: has ? label : withPlaceholder(label, "n") };
+  }
+  return { label };
+}
+
+function renderSeries() {
+  const mode = state.series.mode;
+  document.querySelectorAll("#seriesMode button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.mode === mode);
+    b.setAttribute("aria-checked", String(b.dataset.mode === mode));
+  });
+  $("#seriesList").hidden = mode !== "list";
+  $("#seriesNumbers").hidden = mode !== "numbers";
+  if (mode === "numbers") fill($("#seriesNumbers"), NUMBER_FIELDS, state.print, () => { updateSeriesHint(); changed(); });
+  if ($("#seriesText").value !== state.series.text) $("#seriesText").value = state.series.text;
+  $("#seriesHeader").checked = state.series.header;
+  updateSeriesHint();
+}
+
+function updateSeriesHint() {
+  const hint = $("#seriesHint");
+  const mode = state.series.mode;
+  if (mode === "off") { hint.textContent = "Mehrere Etiketten auf einmal: aus einer Liste (eine Zeile pro Etikett) oder fortlaufend nummeriert."; return; }
+  const plan = seriesPlan(cleanLabel());
+  if (mode === "list") {
+    const n = plan.rows.length;
+    const where = plan.auto ? "Jede Zeile ersetzt den ersten Text im Inhalt."
+      : "Die Zeilen werden bei den Platzhaltern im Inhalt eingesetzt.";
+    const cols = plan.names.length > 1 ? ` Platzhalter: ${plan.names.map((x) => `{${x}}`).join(", ")}.` : "";
+    hint.textContent = `${n} Etikett${n === 1 ? "" : "en"}. ${where} Mit | trennst du Zeilen auf einem Etikett.${cols}`;
+  } else {
+    const p = state.print;
+    const last = Number(p.start) + (Number(p.count) - 1) * Number(p.step || 1);
+    hint.textContent = `Nummern ${p.start} bis ${last}. ` + (plan.auto ? "Die Nummer wird an den ersten Text angehängt."
+      : "Die Nummer steht dort, wo {n} im Inhalt steht (z. B. {n:03d} für 001).");
+  }
+}
+
+async function loadSeriesFile(file) {
+  if (!file) return;
+  const buf = await file.arrayBuffer();
+  let text = new TextDecoder("utf-8").decode(buf);
+  if (text.includes("\ufffd")) text = new TextDecoder("windows-1252").decode(buf); // Excel-CSV
+  text = text.replace(/^\ufeff/, "");
+  state.series.text = text.trim();
+  const first = text.split(/\r?\n/)[0] || "";
+  state.series.header = Boolean(detectSep(first));
+  renderSeries(); changed();
 }
 
 function renderBlocks() {
@@ -284,10 +412,16 @@ function cleanLabel() {
   return { ...state.label, blocks: state.label.blocks.map(({ _id, ...b }) => b) };
 }
 
-function requestBody() {
+function requestBody(forPreview = false) {
   const p = state.print;
-  const body = { label: cleanLabel(), copies: p.copies || 1, cut: p.cut, mirror: p.mirror, tape: state.label.tape };
-  if (p.numbering) body.numbering = { start: p.start, count: p.count, step: p.step };
+  const plan = seriesPlan(cleanLabel());
+  const body = { label: plan.label, copies: p.copies || 1, cut: p.cut, mirror: p.mirror, tape: state.label.tape };
+  if (state.series.mode === "numbers") body.numbering = { start: p.start, count: p.count, step: p.step };
+  if (state.series.mode === "list") {
+    if (!plan.rows.length && !forPreview) throw new Error("Die Serienliste ist leer");
+    if (plan.rows.length) body.series = plan.rows;
+  }
+  if (forPreview) body.page = state.page;
   return body;
 }
 
@@ -295,6 +429,7 @@ let previewTimer = null;
 let previewSeq = 0;
 function changed() {
   saveDraft();
+  if (state.series.mode !== "off") updateSeriesHint();
   clearTimeout(previewTimer);
   previewTimer = setTimeout(preview, 250);
 }
@@ -303,13 +438,17 @@ async function preview() {
   const seq = ++previewSeq;
   $("#previewStage").classList.add("busy");
   try {
-    const data = await api("api/preview", { json: requestBody() });
+    const data = await api("api/preview", { json: requestBody(true) });
     if (seq !== previewSeq) return;
     lastPreview = data;
+    state.page = data.page || 0;
+    $("#pager").hidden = data.count <= 1;
+    $("#pageInfo").textContent = `${state.page + 1} / ${data.count}`;
+    $("#pagePrev").disabled = state.page <= 0;
+    $("#pageNext").disabled = state.page >= data.count - 1;
     await drawPreview();
     const parts = [`${data.tape_mm === 4 ? "3,5" : data.tape_mm} mm Band${data.tape_detected ? " (erkannt)" : ""}`,
       `Länge ≈ ${data.length_mm.toLocaleString("de-DE")} mm`];
-    if (data.count > 1) parts.push(`${data.count} Etiketten`);
     $("#previewInfo").textContent = parts.join(" · ");
     const w = $("#warnings"); w.className = "warnings"; w.textContent = data.warnings.join("\n");
   } catch (e) {
@@ -454,14 +593,35 @@ async function togglePower() {
   $("#powerText").textContent = turnOn ? "Schalte ein …" : "Schalte aus …";
   try { await api("api/power", { json: { state: turnOn ? "on" : "off" } }); }
   catch (e) { alertMsg(e.message); }
-  finally { powerBusy = false; t.disabled = false; await loadStatus(true); }
+  finally {
+    powerBusy = false; t.disabled = false;
+    // Zigbee-Steckdosen melden den neuen Zustand oft erst nach 1–2 s an HA
+    if (printerStatus) printerStatus.power_state = turnOn ? "on" : "off";
+    renderPower(printerStatus && printerStatus.power_state);
+    fastPoll(turnOn ? "on" : "off");
+  }
+}
+
+/** Nach dem Schalten kurz öfter nachsehen, bis HA und Drucker den neuen Zustand melden. */
+function fastPoll(want, tries = 12) {
+  clearTimeout(fastPoll.t);
+  fastPoll.t = setTimeout(async () => {
+    try {
+      const { state: st } = await api("api/power");
+      await loadStatus(true);
+      const done = st === want && (want === "off" ? !printerStatus.ok : printerStatus.ok);
+      if (!done && tries > 1) fastPoll(want, tries - 1);
+    } catch { if (tries > 1) fastPoll(want, tries - 1); }
+  }, 1500);
 }
 
 async function pollPower() {
   if (document.hidden || powerBusy || !printerStatus || !printerStatus.power_switch) return;
   try {
     const { state: st } = await api("api/power");
-    if (st !== printerStatus.power_state) await loadStatus(true);
+    const ps = printerStatus;
+    // neu laden, wenn die Steckdose (auch in HA) geschaltet wurde oder Drucker und Steckdose nicht zusammenpassen
+    if (st !== ps.power_state || (st === "off" && ps.ok) || (st === "on" && ps.off)) await loadStatus(true);
   } catch { /* ignorieren */ }
 }
 
@@ -514,13 +674,19 @@ async function loadHistory() {
 }
 
 function saveDraft() {
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ label: cleanLabel(), print: state.print })); } catch { /* egal */ }
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ label: cleanLabel(), print: state.print, series: state.series })); } catch { /* egal */ }
 }
 
 function loadDraft() {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
-    if (d && d.label) { state.print = { ...state.print, ...d.print }; return d.label; }
+    if (d && d.label) {
+      const { numbering, ...print } = d.print || {};
+      state.print = { ...state.print, ...print };
+      state.series = { ...state.series, ...(d.series || {}) };
+      if (numbering && !d.series) state.series.mode = "numbers"; // Entwurf aus v0.4
+      return d.label;
+    }
   } catch { /* egal */ }
   return null;
 }
@@ -542,11 +708,25 @@ function bind() {
   });
   $("#statusPill").addEventListener("click", () => loadStatus(true));
   $("#powerToggle").addEventListener("click", togglePower);
+  document.querySelectorAll("#seriesMode button").forEach((b) => b.addEventListener("click", () => {
+    state.series.mode = b.dataset.mode; state.page = 0;
+    renderPrintFields(); changed();
+    if (b.dataset.mode === "list" && !state.series.text) $("#seriesText").focus();
+  }));
+  $("#seriesText").addEventListener("input", (e) => { state.series.text = e.target.value; changed(); });
+  $("#seriesHeader").addEventListener("change", (e) => { state.series.header = e.target.checked; state.page = 0; changed(); });
+  $("#seriesFile").addEventListener("change", async (e) => {
+    try { await loadSeriesFile(e.target.files[0]); } catch (err) { alertMsg(err.message); }
+    e.target.value = "";
+  });
+  $("#seriesClear").addEventListener("click", () => { state.series.text = ""; state.page = 0; renderSeries(); changed(); });
+  $("#pagePrev").addEventListener("click", () => { state.page = Math.max(0, state.page - 1); preview(); });
+  $("#pageNext").addEventListener("click", () => { state.page += 1; preview(); });
   const top = document.querySelector(".top");
   const setTopH = () => document.documentElement.style.setProperty("--top-h", `${top.offsetHeight}px`);
   if (window.ResizeObserver) new ResizeObserver(setTopH).observe(top);
   setTopH();
-  setInterval(pollPower, 20000);
+  setInterval(pollPower, 5000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) loadStatus(); });
   $("#historyClear").addEventListener("click", async () => {
     if (!confirm("Ganzen Verlauf löschen?")) return;

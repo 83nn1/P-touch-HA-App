@@ -31,6 +31,8 @@ Body für preview/print:
     "tape":      "auto" | 12,        # Bandbreite, auto = eingelegtes Band
     "copies":    1,
     "numbering": {"start": 1, "count": 5, "step": 1},   # {n} im Text
+    "series":    [{"wert": "Mehl"}, {"wert": "Zucker"}], # ein Etikett pro Eintrag
+    "page":      0,                  # nur Vorschau: welches Etikett der Serie
     "cut":       "full" | "half" | "chain" | "none",
     "mirror":    false
   }
@@ -228,27 +230,36 @@ def parse_request() -> dict:
         numbering = {"start": as_int("start", 1, -999999, 999999, numbering),
                      "count": as_int("count", 1, 1, MAX_PAGES, numbering),
                      "step": as_int("step", 1, -1000, 1000, numbering)}
+    series = body.get("series") or None
+    if series is not None:
+        if not isinstance(series, list) or not all(isinstance(r, dict) for r in series):
+            raise RequestError("'series' muss eine Liste von Objekten sein")
+        if len(series) > MAX_PAGES:
+            raise RequestError(f"Maximal {MAX_PAGES} Etiketten pro Serie")
+        series = [{str(k): ("" if v is None else v) for k, v in r.items()} for r in series]
+    page = as_int("page", 0, 0, MAX_PAGES * MAX_PAGES)
     cut = body.get("cut") or label.get("cut") or "full"
     if cut not in P.CUT_MODES:
         raise RequestError(f"'cut' muss einer von {', '.join(P.CUT_MODES)} sein")
     return {"label": label, "variables": variables, "copies": copies, "numbering": numbering,
+            "series": series, "page": page,
             "cut": cut, "mirror": bool(body.get("mirror", label.get("mirror", False))),
             "tape": body.get("tape", label.get("tape", "auto")),
             "template": body.get("template")}
 
 
 def page_variables(job: dict) -> list[dict]:
-    pages = []
-    numbers = [None]
-    if job["numbering"]:
+    """Variablen je Etikett: Serie (eine Zeile je Etikett) oder Nummerierung, jeweils × Anzahl."""
+    rows = [{}]
+    if job["series"]:
+        rows = [{"n": i + 1, **r} for i, r in enumerate(job["series"])]
+    elif job["numbering"]:
         n = job["numbering"]
-        numbers = [n["start"] + i * n["step"] for i in range(n["count"])]
-    for num in numbers:
+        rows = [{"n": n["start"] + i * n["step"]} for i in range(n["count"])]
+    pages = []
+    for row in rows:
         for _ in range(job["copies"]):
-            v = dict(job["variables"])
-            if num is not None:
-                v.setdefault("n", num)
-            pages.append(v)
+            pages.append({**job["variables"], **row})
     if len(pages) > MAX_PAGES:
         raise RequestError(f"Maximal {MAX_PAGES} Etiketten pro Auftrag")
     return pages
@@ -330,13 +341,14 @@ def preview():
     job = parse_request()
     tape, detected = resolve_tape(job["tape"], for_print=False)
     pages = page_variables(job)
-    rendered = R.render(job["label"], tape, pages[0])
+    page = min(job["page"], len(pages) - 1)
+    rendered = R.render(job["label"], tape, pages[page])
     png = R.preview_png(rendered, job["mirror"])
     return jsonify(
         ok=True, image="data:image/png;base64," + base64.b64encode(png).decode(),
         width=rendered.image.width, height=rendered.image.height, tape_mm=tape,
         tape_detected=detected, margin_mm=rendered.margin_mm, length_mm=rendered.length_mm,
-        warnings=rendered.warnings, count=len(pages),
+        warnings=rendered.warnings, count=len(pages), page=page,
     )
 
 

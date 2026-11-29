@@ -1,5 +1,5 @@
 name: "P-touch Etiketten"
-version: "0.4.0"
+version: "0.5.0"
 slug: "ptouch_label"
 description: "Etiketten-Editor für Brother P-touch (PT-P700 u. a.) per USB – Text, Barcodes, QR-Codes, Bilder, Vorlagen und HTTP-API"
 url: "https://github.com/83nn1/P-touch-HA-App"

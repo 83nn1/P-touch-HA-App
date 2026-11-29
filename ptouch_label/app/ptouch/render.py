@@ -195,7 +195,8 @@ def text_block(b: dict, avail: int, ctx: dict, warnings: list) -> Image.Image:
         raw = str(b.get("text", "")).replace("\r\n", "\n").split("\n")
     if not isinstance(raw, list):
         raise LabelError("Text: 'lines' muss eine Liste sein")
-    lines = [substitute(str(x), ctx["vars"], ctx["now"]) for x in raw]
+    # Platzhalter dürfen Zeilenumbrüche enthalten (z. B. Serienetiketten "Mehl|Type 700")
+    lines = [y for x in raw for y in substitute(str(x), ctx["vars"], ctx["now"]).replace("\r\n", "\n").split("\n")]
     if len(lines) > MAX_LINES:
         raise LabelError(f"Text: maximal {MAX_LINES} Zeilen")
     if any(len(x) > MAX_TEXT for x in lines):

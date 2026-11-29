@@ -358,3 +358,26 @@ def test_api_power_state(client):
     assert c.get("/api/power").json["state"] == "on"
     st = c.get("/api/status").json
     assert st["power_switch"] == "light.plug" and st["power_state"] == "on"
+
+
+def test_api_series(client):
+    c, server = client
+    label = {"blocks": [{"type": "text", "text": "{wert}"}]}
+    rows = [{"wert": "Mehl"}, {"wert": "Zucker\nfein"}, {"wert": "Salz"}]
+    r = c.post("/api/preview", json={"label": label, "series": rows, "page": 1})
+    assert r.status_code == 200 and r.json["count"] == 3 and r.json["page"] == 1
+    r = c.post("/api/preview", json={"label": label, "series": rows, "page": 99})
+    assert r.json["page"] == 2
+    r = c.post("/api/print", json={"label": label, "series": rows, "copies": 2})
+    assert r.status_code == 200 and r.json["printed"] == 6
+    assert c.post("/api/preview", json={"label": label, "series": "x"}).status_code == 400
+    assert c.post("/api/preview", json={"label": label, "series": [{}] * 101}).status_code == 400
+
+
+def test_series_value_with_line_break_renders_two_lines():
+    label = {"blocks": [{"type": "text", "text": "{wert}"}]}
+    one = R.render(label, 12, {"wert": "Zucker"})
+    two = R.render(label, 12, {"wert": "Zucker\nfein"})
+    # zwei Zeilen → kleinere Schrift, aber beide passen aufs Band
+    assert two.image.height <= P.printable_dots(12)
+    assert not two.warnings and one.image.width != two.image.width
