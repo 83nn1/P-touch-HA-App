@@ -79,22 +79,61 @@ class Rendered:
 # --------------------------------------------------------------------------- #
 # Platzhalter
 # --------------------------------------------------------------------------- #
-_PLACEHOLDER = re.compile(r"\{(\w+)(?::([^{}]*))?\}")
+_PLACEHOLDER = re.compile(r"\{(\w+)([+-]\d+[a-zA-Z]?)?(?::([^{}]*))?\}")
+
+WOCHENTAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+MONATE = ["Jänner", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
+          "September", "Oktober", "November", "Dezember"]
+
+
+def _shift(now: dt.datetime, offset: str | None) -> dt.datetime:
+    """'+30' / '+30d' Tage, '+2w' Wochen, '+6m' Monate, '+1y'/'+1j' Jahre (auch negativ)."""
+    if not offset:
+        return now
+    unit = offset[-1].lower() if offset[-1].isalpha() else "d"
+    n = int(offset.rstrip("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+    if unit in ("d", "t"):
+        return now + dt.timedelta(days=n)
+    if unit == "w":
+        return now + dt.timedelta(weeks=n)
+    if unit in ("m", "y", "j"):
+        months = n * (12 if unit in ("y", "j") else 1)
+        y, m = divmod(now.month - 1 + months, 12)
+        year, month = now.year + y, m + 1
+        nxt = dt.date(year + (month == 12), month % 12 + 1, 1)
+        last = (nxt - dt.timedelta(days=1)).day
+        return now.replace(year=year, month=month, day=min(now.day, last))
+    return now
 
 
 def substitute(text: str, variables: dict | None = None, now: dt.datetime | None = None) -> str:
-    """{date}, {date:%Y-%m-%d}, {time}, {datetime}, {n}, {n:03d} und eigene Variablen."""
+    """{date}, {date+30}, {date+6m:%m/%Y}, {time}, {datetime}, {weekday}, {month}, {kw}, {year},
+    {n}, {n:03d} und eigene Variablen. Ein Versatz (+/-N mit d/w/m/y) geht bei allen Datumsangaben."""
     variables = variables or {}
     now = now or dt.datetime.now()
 
     def repl(m):
-        name, fmt = m.group(1), m.group(2)
-        if name in ("date", "datum"):
-            return now.strftime(fmt or "%d.%m.%Y")
-        if name in ("time", "zeit"):
-            return now.strftime(fmt or "%H:%M")
-        if name == "datetime":
-            return now.strftime(fmt or "%d.%m.%Y %H:%M")
+        name, offset, fmt = m.group(1), m.group(2), m.group(3)
+        low = name.lower()
+        when = _shift(now, offset)
+        if low in ("date", "datum"):
+            return when.strftime(fmt or "%d.%m.%Y")
+        if low in ("time", "zeit"):
+            return when.strftime(fmt or "%H:%M")
+        if low == "datetime":
+            return when.strftime(fmt or "%d.%m.%Y %H:%M")
+        if low in ("weekday", "wochentag"):
+            return WOCHENTAGE[when.weekday()]
+        if low in ("month", "monat"):
+            return MONATE[when.month - 1]
+        if low == "kw":
+            return format(when.isocalendar()[1], fmt) if fmt else str(when.isocalendar()[1])
+        if low in ("year", "jahr"):
+            return str(when.year)
+        if low == "cut":
+            return ""  # Trennstelle wird im Editor in eigene Etiketten aufgeteilt
+        if offset:
+            return m.group(0)
         if name in variables:
             value = variables[name]
             if isinstance(value, str) and "{" in value:

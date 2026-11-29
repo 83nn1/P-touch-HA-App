@@ -221,7 +221,13 @@ dialog.gallery::backdrop { background: rgba(0,0,0,.45); }
 .print-head { margin-bottom: 10px; }
 /* Platzhalter-Liste */
 .ph-list { grid-column: 1 / -1; margin-top: -4px; }
-.ph-list > summary { font-size: 13px; color: var(--muted); }
+.ph-list > summary { display: inline-flex; width: fit-content; font-size: 13px; font-weight: 600; color: var(--accent);
+  border: 1px solid var(--accent); border-radius: 999px; padding: 4px 12px 4px 10px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ph-list > summary:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.ph-list > summary::before { color: var(--accent); }
+.ph-icon { font-family: ui-monospace, monospace; font-weight: 700; }
+.ph-sub { font-weight: 400; color: var(--muted); }
+@media (max-width: 560px) { .ph-sub { display: none; } }
 .ph-list[open] > summary { margin-bottom: 6px; }
 .ph-list ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
 .ph-btn { width: 100%; display: flex; align-items: baseline; gap: 10px; text-align: left; padding: 6px 10px; font-size: 13px; }
