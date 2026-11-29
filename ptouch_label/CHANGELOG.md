@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1
+- **Serienetiketten im Bereich Inhalt:** das eigene Feld „Serienetiketten“ ist weg. Oben in *Inhalt*
+  wählst du „Ein Etikett“, „Jede Zeile eins“ oder „Nummern“. Bei „Jede Zeile eins“ ist das erste
+  Textfeld selbst die Liste, z. B. Räume untereinander tippen, jede Zeile wird ein Etikett
+- Gespeicherte Entwürfe und Vorlagen mit alter Liste werden automatisch übernommen
+- Platzhalter in Listenzeilen (z. B. „Gulasch {date}“) werden ersetzt
+- Am Handy kein Hineinzoomen mehr beim Tippen in Felder
+
 ## 0.6.0
 - **Vorlagen-Galerie** (Knopf im Bereich *Inhalt*): 12 fertige Vorlagen, z. B. Fächer-Streifen,
   Inventaraufkleber mit Barcode, Eigentum mit QR-Code, Tabellen mit schwarzem Kopf, Parkaufkleber,

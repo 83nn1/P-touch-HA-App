@@ -97,6 +97,9 @@ def substitute(text: str, variables: dict | None = None, now: dt.datetime | None
             return now.strftime(fmt or "%d.%m.%Y %H:%M")
         if name in variables:
             value = variables[name]
+            if isinstance(value, str) and "{" in value:
+                # Platzhalter im Wert (z. B. Listenzeile "Gulasch {date}"), eine Ebene tief
+                value = substitute(value, {k: v for k, v in variables.items() if k != name}, now)
             if fmt:
                 try:
                     return format(value, fmt)

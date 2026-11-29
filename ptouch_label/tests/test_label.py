@@ -433,3 +433,11 @@ def test_image_upload_heic(client, tmp_path):
     with open(path, "rb") as fh:
         r = c.post("/api/image", data={"file": (fh, "x.heic")}, content_type="multipart/form-data")
     assert r.status_code == 200 and r.json["src"].startswith("data:image/png;base64,")
+
+
+def test_substitute_nested_value():
+    now = dt.datetime(2026, 11, 29, 8, 0)
+    out = R.substitute("{wert}", {"wert": "Gulasch {date}"}, now)
+    assert out.startswith("Gulasch ") and "{date}" not in out
+    # kein Endlos-Selbstbezug
+    assert R.substitute("{wert}", {"wert": "{wert}"}, now) == "{wert}"

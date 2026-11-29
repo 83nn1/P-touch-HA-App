@@ -2,7 +2,8 @@
 
 Jede Vorlage ist ein normales Etikett (siehe render.py) mit "tape": "auto", passt sich also
 der eingelegten Bandbreite an. "tape" nennt die empfohlene Breite, "series" und "print"
-sind Voreinstellungen für den Editor (Serienetiketten, Schnitt).
+sind Voreinstellungen für den Editor. Bei "series.mode": "list" steht die Beispielliste in
+"series.text"; der Editor schreibt sie in den ersten Text-Block (dort steht dafür "{wert}").
 """
 
 from __future__ import annotations
@@ -134,25 +135,25 @@ GALLERY = [
     {
         "id": "gefroren",
         "name": "Gefrierschrank",
-        "description": "Schneeflocke, Inhalt und Einfrierdatum",
+        "description": "Schneeflocke, Inhalt und Einfrierdatum; jede Zeile ein Etikett",
         "tape": 12,
         "label": {"tape": "auto", "gap": 2, "blocks": [
             {"type": "icon", "icon": "snowflake", "scale": 90},
-            _stack([_row("{wert}", bold=True, align="left", weight=1.4),
-                    _row("eingefroren {date}", align="left")], border="none"),
+            {"type": "text", "text": "{wert}", "bold": True, "align": "left"},
+            {"type": "text", "text": "eingefroren\n{date}", "align": "left", "size": 0},
         ]},
         "series": {"mode": "list", "text": "Gulasch\nGemüsesuppe\nBolognese", "header": False},
     },
     {
         "id": "sicherung",
         "name": "Sicherungskasten",
-        "description": "Blitz-Symbol, Nummer und Raum, als Streifen",
+        "description": "Blitz-Symbol, eine Sicherung pro Zeile, als Streifen",
         "tape": 9,
         "label": {"tape": "auto", "gap": 1.5, "margin": 1, "blocks": [
             {"type": "icon", "icon": "flash", "scale": 90},
-            {"type": "text", "text": "F{n} {wert}", "bold": True},
+            {"type": "text", "text": "{wert}", "bold": True},
         ]},
-        "series": {"mode": "list", "text": "Küche\nBad\nWohnzimmer\nSchlafzimmer", "header": False},
+        "series": {"mode": "list", "text": "F1 Küche\nF2 Bad\nF3 Wohnzimmer\nF4 Schlafzimmer", "header": False},
         "print": {"cut": "strip"},
     },
 ]

@@ -67,6 +67,17 @@
         <button data-add="icon">Symbol</button>
       </div>
     </div>
+    <div class="series-bar">
+      <span class="muted">Etiketten:</span>
+      <div class="seg" id="seriesMode" role="radiogroup" aria-label="Wie viele Etiketten">
+        <button data-mode="off" role="radio">Ein Etikett</button>
+        <button data-mode="list" role="radio">Jede Zeile eins</button>
+        <button data-mode="numbers" role="radio">Nummern</button>
+      </div>
+      <label class="button-like" id="seriesFileBtn" hidden>Liste laden (CSV/TXT)<input type="file" id="seriesFile" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></label>
+    </div>
+    <div id="seriesNumbers" class="grid" hidden></div>
+    <p class="hint series-hint" id="seriesHint"></p>
     <div id="blocks" class="blocks"></div>
     <p class="hint">Platzhalter im Text: <code>{date}</code>, <code>{time}</code>, <code>{date:%Y-%m-%d}</code>,
       <code>{n}</code> bzw. <code>{n:03d}</code> für Nummern, <code>{wert}</code> für die Zeile einer Serienliste,
@@ -84,28 +95,6 @@
       </div>
     </div>
     <div class="grid" id="labelFields"></div>
-  </section>
-
-  <section class="card" aria-label="Serienetiketten">
-    <div class="card-head">
-      <h2>Serienetiketten</h2>
-      <div class="seg" id="seriesMode" role="radiogroup" aria-label="Serie">
-        <button data-mode="off" role="radio">Aus</button>
-        <button data-mode="list" role="radio">Liste</button>
-        <button data-mode="numbers" role="radio">Nummern</button>
-      </div>
-    </div>
-    <div id="seriesList" hidden>
-      <label class="field wide"><span>Eine Zeile pro Etikett</span>
-        <textarea id="seriesText" rows="6" placeholder="Mehl&#10;Zucker&#10;Salz|grob" autocapitalize="sentences"></textarea></label>
-      <div class="series-tools">
-        <label class="check"><input type="checkbox" id="seriesHeader"> Erste Zeile = Spaltennamen</label>
-        <label class="button-like">Datei laden (CSV/TXT)<input type="file" id="seriesFile" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></label>
-        <button id="seriesClear" class="ghost">Leeren</button>
-      </div>
-    </div>
-    <div id="seriesNumbers" class="grid" hidden></div>
-    <p class="hint" id="seriesHint"></p>
   </section>
 
   <section class="card print-card" aria-label="Drucken">

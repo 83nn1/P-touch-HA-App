@@ -28,7 +28,7 @@ const newLabel = () => ({ tape: "auto", length: 0, margin: 2, gap: 2, align: "ce
 let state = {
   label: newLabel(),
   print: { copies: 1, start: 1, count: 5, step: 1, cut: "full", mirror: false },
-  series: { mode: "off", text: "", header: false },
+  series: { mode: "off" },
   page: 0,
   collapsed: {},
 };
@@ -331,7 +331,7 @@ function renderPrintFields() {
 }
 
 // --------------------------------------------------------------------------- //
-// Serienetiketten: Liste (eine Zeile pro Etikett) oder Nummern
+// Mehrere Etiketten: „Jede Zeile eins“ (die Zeilen des ersten Textes) oder Nummern
 // --------------------------------------------------------------------------- //
 function detectSep(line) {
   let best = null, max = 0;
@@ -359,54 +359,53 @@ function splitRow(line, sep) {
   return out;
 }
 
-const cleanVar = (name, i) => (name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-  .replace(/ß/g, "ss").replace(/\W+/g, "_").replace(/^_+|_+$/g, "").toLowerCase() || `spalte${i + 1}`;
 const lineBreaks = (v) => String(v).replace(/\s*\|\s*/g, "\n");
-
-/** Zeilen der Liste → [{wert, spalten…}], dazu die Platzhalternamen. */
-function seriesRows() {
-  const lines = state.series.text.split(/\r?\n/).filter((l) => l.trim());
-  if (!state.series.header || lines.length < 1) {
-    return { rows: lines.map((l) => ({ wert: lineBreaks(l.trim()) })), names: ["wert"] };
-  }
-  const sep = detectSep(lines[0]);
-  const head = sep ? splitRow(lines[0], sep).map(cleanVar) : [cleanVar(lines[0], 0)];
-  const rows = lines.slice(1).map((l) => {
-    const cells = sep ? splitRow(l, sep) : [l.trim()];
-    const r = { wert: lineBreaks(cells[0] || "") };
-    head.forEach((h, i) => { r[h] = lineBreaks(cells[i] || ""); });
-    return r;
-  });
-  return { rows, names: ["wert", ...head] };
-}
+/** Im Modus „Jede Zeile eins“ ist der erste Text-Block die Liste. */
+const listHolder = (label) => label.blocks.findIndex((b) => b.type === "text");
+const listLines = (text) => String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
 const usesVar = (label, names) => label.blocks.some((b) =>
-  names.some((n) => new RegExp(`\\{${n}(:[^{}]*)?\\}`).test(`${b.text || ""} ${b.data || ""}`)));
+  names.some((n) => new RegExp(`\\{${n}(:[^{}]*)?\\}`).test(`${b.text || ""} ${b.data || ""} ${
+    (b.rows || []).map((r) => r.text || "").join(" ")}`)));
 
-/** Kommt kein Platzhalter vor, wird der erste Text (sonst Barcode/QR) zum Platzhalter. */
-function withPlaceholder(label, name) {
+/** Nummern ohne {n} im Inhalt: an den ersten Text anhängen (sonst Barcode/QR, sonst neuer Text). */
+function withNumber(label) {
   const blocks = label.blocks.map((b) => ({ ...b }));
   const t = blocks.find((b) => b.type === "text");
   const code = blocks.find((b) => b.type === "barcode" || b.type === "qr");
-  if (name === "n" && t && t.text.trim()) t.text = `${t.text} {n}`;
-  else if (t) t.text = `{${name}}`;
-  else if (code) code.data = `{${name}}`;
-  else blocks.unshift({ ...DEFAULTS.text(), text: `{${name}}` });
+  if (t && t.text.trim()) t.text = `${t.text} {n}`;
+  else if (t) t.text = "{n}";
+  else if (code) code.data = "{n}";
+  else blocks.unshift({ ...DEFAULTS.text(), text: "{n}" });
   return { ...label, blocks };
 }
 
 function seriesPlan(label) {
   const mode = state.series.mode;
   if (mode === "list") {
-    const { rows, names } = seriesRows();
-    const has = usesVar(label, names);
-    return { rows, names, auto: !has, label: has ? label : withPlaceholder(label, "wert") };
+    const i = listHolder(label);
+    if (i < 0) return { rows: [], label };
+    const rows = listLines(label.blocks[i].text).map((l) => ({ wert: lineBreaks(l) }));
+    const blocks = label.blocks.map((b, j) => (j === i ? { ...b, text: "{wert}" } : b));
+    return { rows, label: { ...label, blocks } };
   }
   if (mode === "numbers") {
     const has = usesVar(label, ["n"]);
-    return { auto: !has, label: has ? label : withPlaceholder(label, "n") };
+    return { auto: !has, label: has ? label : withNumber(label) };
   }
   return { label };
+}
+
+function setSeriesMode(mode) {
+  state.series.mode = mode; state.page = 0;
+  if (mode === "list" && listHolder(state.label) < 0) state.label.blocks.unshift(DEFAULTS.text());
+  renderBlocks(); renderPrintFields(); changed();
+  if (mode === "list") {
+    const i = listHolder(state.label);
+    const ta = $("#blocks").children[i] && $("#blocks").children[i].querySelector("textarea");
+    // am Handy nicht automatisch fokussieren (Tastatur/Zoom), am PC schon
+    if (ta && !matchMedia("(pointer: coarse)").matches) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }
 }
 
 function renderSeries() {
@@ -415,25 +414,22 @@ function renderSeries() {
     b.classList.toggle("active", b.dataset.mode === mode);
     b.setAttribute("aria-checked", String(b.dataset.mode === mode));
   });
-  $("#seriesList").hidden = mode !== "list";
+  $("#seriesFileBtn").hidden = mode !== "list";
   $("#seriesNumbers").hidden = mode !== "numbers";
   if (mode === "numbers") fill($("#seriesNumbers"), NUMBER_FIELDS, state.print, () => { updateSeriesHint(); changed(); });
-  if ($("#seriesText").value !== state.series.text) $("#seriesText").value = state.series.text;
-  $("#seriesHeader").checked = state.series.header;
   updateSeriesHint();
 }
 
 function updateSeriesHint() {
   const hint = $("#seriesHint");
   const mode = state.series.mode;
-  if (mode === "off") { hint.textContent = "Mehrere Etiketten auf einmal: aus einer Liste (eine Zeile pro Etikett) oder fortlaufend nummeriert."; return; }
+  hint.hidden = mode === "off";
+  if (mode === "off") return;
   const plan = seriesPlan(cleanLabel());
   if (mode === "list") {
     const n = plan.rows.length;
-    const where = plan.auto ? "Jede Zeile ersetzt den ersten Text im Inhalt."
-      : "Die Zeilen werden bei den Platzhaltern im Inhalt eingesetzt.";
-    const cols = plan.names.length > 1 ? ` Platzhalter: ${plan.names.map((x) => `{${x}}`).join(", ")}.` : "";
-    hint.textContent = `${n} Etikett${n === 1 ? "" : "en"}. ${where} Mit | trennst du Zeilen auf einem Etikett.${cols}`;
+    hint.textContent = `${n} Etikett${n === 1 ? "" : "en"}: jede Zeile im ersten Text wird ein eigenes Etikett. `
+      + "Mit | bekommt ein Etikett zwei Zeilen, z. B. „Küche|Licht“. Platzhalter wie {date} gehen auch.";
   } else {
     const p = state.print;
     const last = Number(p.start) + (Number(p.count) - 1) * Number(p.step || 1);
@@ -442,16 +438,29 @@ function updateSeriesHint() {
   }
 }
 
+/** CSV/TXT in den ersten Text laden; Spalten werden zu Zeilen auf dem Etikett. */
 async function loadSeriesFile(file) {
   if (!file) return;
   const buf = await file.arrayBuffer();
   let text = new TextDecoder("utf-8").decode(buf);
   if (text.includes("\ufffd")) text = new TextDecoder("windows-1252").decode(buf); // Excel-CSV
-  text = text.replace(/^\ufeff/, "");
-  state.series.text = text.trim();
-  const first = text.split(/\r?\n/)[0] || "";
-  state.series.header = Boolean(detectSep(first));
-  renderSeries(); changed();
+  const lines = text.replace(/^\ufeff/, "").split(/\r?\n/).filter((l) => l.trim());
+  const sep = lines.length ? detectSep(lines[0]) : null;
+  const out = lines.map((l) => (sep ? splitRow(l, sep).filter(Boolean).join("|") : l.trim()));
+  let i = listHolder(state.label);
+  if (i < 0) { state.label.blocks.unshift(DEFAULTS.text()); i = 0; }
+  state.label.blocks[i].text = out.join("\n");
+  state.page = 0;
+  renderBlocks(); changed();
+}
+
+/** Liste aus Vorlagen/Entwürfen bis v0.6.0 ({wert} + eigene Liste) in den ersten Text übernehmen. */
+function adoptListText(label, text) {
+  if (!text) return label;
+  const blocks = (label.blocks || []).map((b) => ({ ...b }));
+  const t = blocks.find((b) => b.type === "text");
+  if (t) t.text = text; else blocks.unshift({ ...DEFAULTS.text(), text });
+  return { ...label, blocks };
 }
 
 function renderBlocks() {
@@ -470,7 +479,15 @@ function renderBlocks() {
     $(".block-type", el).textContent = TYPE_NAMES[b.type] || b.type;
     const sum = $(".block-summary", el);
     sum.textContent = summary(b);
-    fill($(".block-body", el), BLOCK_FIELDS[b.type] || [], b, (def) => {
+    const isList = state.series.mode === "list" && i === listHolder(state.label);
+    el.classList.toggle("is-list", isList);
+    if (isList) {
+      const tag = document.createElement("span"); tag.className = "list-tag"; tag.textContent = "Liste";
+      $(".block-type", el).after(tag);
+    }
+    const defs = (BLOCK_FIELDS[b.type] || []).map((d) => (isList && d.key === "text"
+      ? { ...d, label: "Eine Zeile pro Etikett", rows: 6, placeholder: "Windfang\nGang EG\nKüche\nWohnzimmer" } : d));
+    fill($(".block-body", el), defs, b, (def) => {
       sum.textContent = summary(b);
       if (def.type === "file" || def.key === "dither" || def.key === "icon" || def.key === "border") renderBlocks();
       changed();
@@ -774,8 +791,9 @@ function loadDraft() {
     if (d && d.label) {
       const { numbering, ...print } = d.print || {};
       state.print = { ...state.print, ...print };
-      state.series = { ...state.series, ...(d.series || {}) };
+      state.series = { mode: (d.series && d.series.mode) || "off" };
       if (numbering && !d.series) state.series.mode = "numbers"; // Entwurf aus v0.4
+      if (d.series && d.series.mode === "list" && d.series.text) return adoptListText(d.label, d.series.text); // bis v0.6.0
       return d.label;
     }
   } catch { /* egal */ }
@@ -802,18 +820,11 @@ function bind() {
   $("#btnGallery").addEventListener("click", openGallery);
   $("#galleryClose").addEventListener("click", closeGallery);
   $("#gallery").addEventListener("click", (e) => { if (e.target.id === "gallery") closeGallery(); });
-  document.querySelectorAll("#seriesMode button").forEach((b) => b.addEventListener("click", () => {
-    state.series.mode = b.dataset.mode; state.page = 0;
-    renderPrintFields(); changed();
-    if (b.dataset.mode === "list" && !state.series.text) $("#seriesText").focus();
-  }));
-  $("#seriesText").addEventListener("input", (e) => { state.series.text = e.target.value; changed(); });
-  $("#seriesHeader").addEventListener("change", (e) => { state.series.header = e.target.checked; state.page = 0; changed(); });
+  document.querySelectorAll("#seriesMode button").forEach((b) => b.addEventListener("click", () => setSeriesMode(b.dataset.mode)));
   $("#seriesFile").addEventListener("change", async (e) => {
     try { await loadSeriesFile(e.target.files[0]); } catch (err) { alertMsg(err.message); }
     e.target.value = "";
   });
-  $("#seriesClear").addEventListener("click", () => { state.series.text = ""; state.page = 0; renderSeries(); changed(); });
   $("#pagePrev").addEventListener("click", () => { state.page = Math.max(0, state.page - 1); preview(); });
   $("#pageNext").addEventListener("click", () => { state.page += 1; preview(); });
   const top = document.querySelector(".top");
@@ -914,11 +925,11 @@ function closeGallery() {
 
 function applyGalleryItem(it) {
   $("#tplSelect").value = "";
-  state.series = { mode: "off", text: "", header: false, ...(it.series || {}) };
+  state.series = { mode: (it.series && it.series.mode) || "off" };
   if (it.series && it.series.mode === "numbers") Object.assign(state.print, { start: 1, count: 5, step: 1 });
   state.print.cut = (it.print && it.print.cut) || (state.print.cut === "strip" ? "full" : state.print.cut);
   state.page = 0;
-  setLabel(it.label);
+  setLabel(it.series && it.series.mode === "list" ? adoptListText(it.label, it.series.text) : it.label);
   renderPrintFields();
   alertMsg(`Vorlage „${it.name}“ übernommen – Texte im Bereich Inhalt anpassen.`, true);
   window.scrollTo({ top: 0, behavior: "smooth" });

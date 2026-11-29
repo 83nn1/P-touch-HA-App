@@ -26,9 +26,10 @@ dieselbe Technik nutzen PT-P750W, PT-E500/E550W, PT-H500 und PT-P710BT).
 - **Vorlagen-Galerie:** fertige Vorlagen, Vorschau auf dem eingelegten Band, Antippen übernimmt sie.
 - **Platzhalter:** `{date}`, `{time}`, `{datetime}`, `{date:%Y-%m-%d}`, `{n}` / `{n:03d}`
   (Nummerierung) und eigene Variablen wie `{inhalt}` für Automationen.
-- **Serienetiketten:** *Liste* (eine Zeile pro Etikett, oder CSV/TXT laden; die Zeile ersetzt `{wert}`
-  bzw. den ersten Text, `|` trennt Zeilen; mit Kopfzeile werden Spalten zu Platzhaltern wie `{name}`) oder
-  *Nummern* (`{n}`, sonst an den ersten Text angehängt). In der Vorschau mit ‹ › blättern.
+- **Mehrere Etiketten:** im Bereich *Inhalt* oben „Etiketten: Ein Etikett / Jede Zeile eins / Nummern“.
+  Bei *Jede Zeile eins* ist das erste Textfeld die Liste: jede Zeile wird ein eigenes Etikett
+  (`|` gibt einem Etikett zwei Zeilen, CSV/TXT laden geht auch). *Nummern* setzt `{n}` ein, sonst
+  wird die Nummer an den ersten Text angehängt. In der Vorschau mit ‹ › blättern.
 - **Streifen:** Schnitt „Ein Streifen mit Schnittlinien“ druckt alle Etiketten einer Serie am Stück mit
   gestrichelten Linien zum Abschneiden, z. B. Fach-Beschriftungen.
 - **Drucken:** Anzahl, Schneiden (nach jedem Etikett, Kettendruck spart Band beim
