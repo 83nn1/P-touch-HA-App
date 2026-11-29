@@ -50,7 +50,7 @@ from PIL import ImageFont
 from ptouch import fonts
 from ptouch import protocol as P
 from ptouch import render as R
-from ptouch.power import PowerManager, ha_service_caller
+from ptouch.power import PowerManager, ha_service_caller, ha_state_getter
 from ptouch.printer import DryRunPrinter, PrinterError, PrinterNotFound, UsbPrinter
 from ptouch.storage import Storage, StorageError
 
@@ -151,7 +151,7 @@ def printer_status(max_age: float = STATUS_TTL) -> dict:
 
 power = PowerManager(POWER_SWITCH, ha_service_caller(SUPERVISOR_TOKEN),
                      probe=lambda: printer_status(0), on_timeout=POWER_ON_TIMEOUT,
-                     idle_off_s=POWER_OFF_IDLE * 60)
+                     idle_off_s=POWER_OFF_IDLE * 60, get_state=ha_state_getter(SUPERVISOR_TOKEN))
 
 
 def resolve_tape(value, for_print: bool) -> tuple[int, bool]:

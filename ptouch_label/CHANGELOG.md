@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2
+- Steckdosen-Automatik (`power_switch`) ist wieder der empfohlene Weg: Der PT-P700 lässt sich im
+  Brother Printer Setting Tool so einstellen, dass er bei Netzanschluss automatisch startet
+- Ist die Steckdose schon an, der Drucker aber per Auto-Aus aus, wird die Steckdose kurz aus- und
+  wieder eingeschaltet (Zustand wird aus HA gelesen; sonst nach halber Wartezeit)
+- Doku: Schritt-für-Schritt-Anleitung für Printer Setting Tool und Steckdose
+
 ## 0.3.1
 - Doku: Der PT-P700 startet bei Strom-an nicht von selbst, die Steckdosen-Automatik (`power_switch`)
   hilft bei ihm daher nicht. Empfohlen ist jetzt, Auto-Aus im Drucker per Brother Printer Setting Tool

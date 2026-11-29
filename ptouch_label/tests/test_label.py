@@ -292,3 +292,32 @@ def test_api_print_powers_on(client, monkeypatch):
     assert r.status_code == 200 and calls == ["turn_on"]
     assert c.post("/api/power", json={"state": "off"}).json["state"] == "off"
     assert calls == ["turn_on", "turn_off"]
+
+
+def test_power_manager_cycles_when_plug_already_on():
+    from ptouch.power import PowerManager  # noqa: PLC0415
+    from ptouch.printer import PrinterNotFound  # noqa: PLC0415
+
+    calls, state = [], {"plug": "on", "printer": False}
+
+    def call(action, entity):
+        calls.append(action)
+        state["plug"] = "on" if action == "turn_on" else "off"
+        # Drucker startet nur, wenn Strom neu angelegt wird
+        state["printer"] = action == "turn_on" and calls[-2:] == ["turn_off", "turn_on"]
+
+    def probe():
+        if not state["printer"]:
+            raise PrinterNotFound("aus")
+        return {"ok": True}
+
+    pm = PowerManager("switch.p", call, probe, on_timeout=1, poll_s=0.01, cycle_off_s=0,
+                      get_state=lambda e: state["plug"])
+    assert pm.ensure_on() == {"ok": True}
+    assert calls == ["turn_off", "turn_on"]
+
+    # Zustand unbekannt: erst einschalten, nach halber Wartezeit einmal aus/an
+    calls.clear(); state.update(plug="on", printer=False)
+    pm = PowerManager("switch.p", call, probe, on_timeout=0.2, poll_s=0.01, cycle_off_s=0)
+    assert pm.ensure_on() == {"ok": True}
+    assert calls == ["turn_on", "turn_off", "turn_on"]

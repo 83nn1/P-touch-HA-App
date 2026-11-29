@@ -32,30 +32,40 @@ Messer). Kettendruck und mehrere Etiketten in einem Auftrag sparen Band.
 
 ## Drucker schaltet sich von selbst aus
 Der P-touch geht nach einer Weile ohne Benutzung in „Auto-Aus“ und verschwindet dann vom USB.
-Per USB-Befehl lässt er sich nicht wieder einschalten (die Ein-Taste ist rein mechanisch), und der
-**PT-P700 startet auch nicht von selbst, wenn er wieder Strom bekommt** (getestet). Deshalb:
+Per USB-Befehl lässt er sich nicht einschalten (die Ein-Taste ist rein mechanisch).
 
-1. **Auto-Aus im Drucker abschalten (empfohlen):**
+### Empfohlen: schaltbare Steckdose + „Automatisch einschalten“
+1. **Einmalig im Drucker einstellen**, dass er beim Anlegen von Strom von selbst startet:
    1. Auf <https://support.brother.com> nach „PT-P700“ suchen → *Downloads* → Windows-Version wählen.
-   2. *Printer Setting Tool* herunterladen und installieren (ist auch im
-      „Vollständigen Treiber- & Softwarepaket“ enthalten). Der Druckertreiber muss installiert sein.
+   2. *Printer Setting Tool* herunterladen und installieren (auch im
+      „Vollständigen Treiber- & Softwarepaket“ enthalten; der Druckertreiber muss installiert sein).
    3. Drucker per USB an den PC, einschalten, Editor-Lite-LED aus.
-   4. Printer Setting Tool → PT-P700 wählen → *Geräteeinstellungen* →
-      *Automatische Abschaltung* (bei Netzteil) auf *Aus* bzw. den größten Wert stellen → *Übernehmen*.
-   5. Drucker wieder an den Raspberry Pi. Die Einstellung bleibt im Drucker gespeichert.
-2. **Wachhalten** (experimentell, falls 1. nicht geht): `keep_awake` fragt alle N Minuten den
-   Status ab. Ob das den Auto-Aus-Zähler zurücksetzt, ist nicht dokumentiert. Mit einem Wert unter
-   der Abschaltzeit ausprobieren.
-3. **Schaltbare Steckdose** (`power_switch`) – **beim PT-P700 wirkungslos**, nur für Modelle, die
-   bei Strom-an selbst starten. Vor jedem Druck schaltet das Add-on die Entität ein und wartet, bis der
-   Drucker am USB antwortet (`power_on_timeout`), mit `power_off_idle` wieder aus.
+   4. Printer Setting Tool → PT-P700 → *Geräteeinstellungen* → automatisches Einschalten bei
+      Netzanschluss aktivieren → *Übernehmen*. Die Einstellung bleibt im Drucker gespeichert.
+   5. Test: Netzstecker ziehen und wieder einstecken – der Drucker muss von selbst angehen.
+2. Schaltbare Steckdose (Zigbee, Shelly, Tasmota …) vor das Netzteil und ihre Entität als
+   `power_switch` eintragen, z. B. `switch.etikettendrucker`.
+3. Fertig: Vor jedem Druck schaltet das Add-on die Steckdose ein, wartet, bis der Drucker am USB
+   antwortet (`power_on_timeout`, Standard 30 s), und druckt dann. Mit `power_off_idle` (Minuten)
+   schaltet es die Steckdose nach dem letzten Druck wieder aus – spart Strom und umgeht Auto-Aus.
+   Oben in der Oberfläche gibt es zusätzlich einen Knopf *Einschalten*.
+
+Tipp: Die Steckdose immer über das Add-on bzw. HA schalten lassen. Schaltet sich der Drucker per
+Auto-Aus ab, während die Steckdose noch an ist, erkennt das Add-on das beim nächsten Druck: Es schaltet
+die Steckdose aus und wieder ein, damit der Drucker neu startet.
+
+### Alternativen ohne Steckdose
+- *Automatische Abschaltung* im Printer Setting Tool auf *Aus* bzw. den größten Wert stellen.
+- `keep_awake` (experimentell): fragt alle N Minuten den Status ab. Ob das den Auto-Aus-Zähler
+  zurücksetzt, ist nicht dokumentiert.
 
 ## Optionen
 - `log_level`: `debug` zeigt Details zu jedem Druckauftrag.
 - `dry_run`: druckt nicht, sondern simuliert einen Drucker mit 12-mm-Band (zum Ausprobieren).
 - `publish_sensor` / `sensor_interval`: legt `sensor.ptouch_band` in Home Assistant an
   (Zustand = eingelegte Bandbreite, Fehlermeldung oder `aus`, Attribute: Bandfarbe, Schriftfarbe, Modell).
-- `power_switch`: Entität der Steckdose des Druckers (leer = keine Einschalt-Automatik; beim PT-P700 wirkungslos, s. o.).
+- `power_switch`: Entität der Steckdose des Druckers (leer = keine Einschalt-Automatik). Der Drucker
+  muss auf automatisches Einschalten bei Netzanschluss eingestellt sein, s. o.
 - `power_on_timeout`: Sekunden, die nach dem Einschalten auf den Drucker gewartet wird.
 - `power_off_idle`: Minuten nach dem letzten Druck, bis die Steckdose ausgeht (0 = nie).
 - `keep_awake`: Minuten zwischen Statusabfragen zum Wachhalten (0 = aus, experimentell).
