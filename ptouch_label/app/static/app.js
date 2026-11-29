@@ -386,6 +386,7 @@ function seriesPlan(label) {
     const i = listHolder(label);
     if (i < 0) return { rows: [], label };
     const rows = listLines(label.blocks[i].text).map((l) => ({ wert: lineBreaks(l) }));
+    if (!rows.length) return { rows, label };  // leere Liste: Vorschau ohne „{wert}“
     const blocks = label.blocks.map((b, j) => (j === i ? { ...b, text: "{wert}" } : b));
     return { rows, label: { ...label, blocks } };
   }
@@ -486,7 +487,7 @@ function renderBlocks() {
       $(".block-type", el).after(tag);
     }
     const defs = (BLOCK_FIELDS[b.type] || []).map((d) => (isList && d.key === "text"
-      ? { ...d, label: "Eine Zeile pro Etikett", rows: 6, placeholder: "Windfang\nGang EG\nKüche\nWohnzimmer" } : d));
+      ? { ...d, label: "Eine Zeile pro Etikett", rows: 6, placeholder: "Etikett 1\nEtikett 2\nEtikett 3\nEtikett 4" } : d));
     fill($(".block-body", el), defs, b, (def) => {
       sum.textContent = summary(b);
       if (def.type === "file" || def.key === "dither" || def.key === "icon" || def.key === "border") renderBlocks();
@@ -833,6 +834,10 @@ function bind() {
   setTopH();
   setInterval(pollPower, 5000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) loadStatus(); });
+  // Bereich „Etikett“ auf/zu merken
+  const ld = $("#labelDetails");
+  try { if (localStorage.getItem("ptouch.labelOpen") === "0") ld.open = false; } catch { /* egal */ }
+  ld.addEventListener("toggle", () => { try { localStorage.setItem("ptouch.labelOpen", ld.open ? "1" : "0"); } catch { /* egal */ } });
   $("#historyClear").addEventListener("click", async () => {
     if (!confirm("Ganzen Verlauf löschen?")) return;
     try { await api("api/history", { method: "DELETE" }); } catch (e) { alertMsg(e.message); }

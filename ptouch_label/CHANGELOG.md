@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+- Bereich *Etikett* lässt sich auf- und zuklappen wie *Verlauf* (Zustand wird gemerkt)
+- Beispiel in der leeren Liste: „Etikett 1, Etikett 2 …“
+- Leere Liste zeigt in der Vorschau nicht mehr „{wert}“
+
 ## 0.6.1
 - **Serienetiketten im Bereich Inhalt:** das eigene Feld „Serienetiketten“ ist weg. Oben in *Inhalt*
   wählst du „Ein Etikett“, „Jede Zeile eins“ oder „Nummern“. Bei „Jede Zeile eins“ ist das erste
