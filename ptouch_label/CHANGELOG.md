@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+- **Serienetiketten** in einem eigenen Bereich, auch am Handy gut bedienbar:
+  - *Liste*: eine Zeile pro Etikett eintippen oder CSV/TXT laden. Die Zeile landet bei `{wert}` im Inhalt,
+    ohne Platzhalter ersetzt sie einfach den ersten Text. `|` trennt Zeilen auf einem Etikett.
+    Mit „Erste Zeile = Spaltennamen“ werden Spalten (Tab, `;` oder `,`) zu Platzhaltern wie `{name}`
+  - *Nummern*: erste Nummer, Anzahl, Schrittweite. Ohne `{n}` im Inhalt wird die Nummer an den ersten Text gehängt
+- Vorschau: mit ‹ › durch alle Etiketten einer Serie blättern
+- Steckdosen-Schalter aktualisiert sich sofort nach dem Schalten und erkennt Schalten in HA innerhalb von 5 s
+- Bereich *Inhalt* steht jetzt vor *Etikett*
+- API: `series` (Liste von Variablen je Etikett) und `page` (nur Vorschau); Werte von Platzhaltern dürfen
+  Zeilenumbrüche enthalten
+
 ## 0.4.0
 - **Bandanzeige:** Oben in der Kopfzeile zeigt ein Bandmuster das eingelegte Band in echter Farbe
   (Breite, Schrift- und Bandfarbe, z. B. „12 mm · Schwarz auf Weiß“), bei Fehlern gelb umrandet

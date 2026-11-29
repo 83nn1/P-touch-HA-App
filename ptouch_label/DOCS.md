@@ -22,7 +22,10 @@ dieselbe Technik nutzen PT-P750W, PT-E500/E550W, PT-H500 und PT-P710BT).
   - *Linie*, *Abstand*
 - **Platzhalter:** `{date}`, `{time}`, `{datetime}`, `{date:%Y-%m-%d}`, `{n}` / `{n:03d}`
   (Nummerierung) und eigene Variablen wie `{inhalt}` für Automationen.
-- **Drucken:** Anzahl, Nummerierung, Schneiden (nach jedem Etikett, Kettendruck spart Band beim
+- **Serienetiketten:** *Liste* (eine Zeile pro Etikett, oder CSV/TXT laden; die Zeile ersetzt `{wert}`
+  bzw. den ersten Text, `|` trennt Zeilen; mit Kopfzeile werden Spalten zu Platzhaltern wie `{name}`) oder
+  *Nummern* (`{n}`, sonst an den ersten Text angehängt). In der Vorschau mit ‹ › blättern.
+- **Drucken:** Anzahl, Schneiden (nach jedem Etikett, Kettendruck spart Band beim
   nächsten Druck, Halbschnitt, nicht schneiden), Spiegeln. Strg+Enter druckt.
 - **Vorlagen:** Speichern/Laden/Löschen oben im Bereich *Etikett*.
 - **Kopfzeile:** Bandmuster in echter Farbe mit Breite und Farben des eingelegten Bands; mit
@@ -99,6 +102,7 @@ Body für `/api/print` (eins von `text`, `template`, `label`):
 { "label": { "frame": "round", "blocks": [ { "type": "text", "text": "Hallo", "bold": true },
                                            { "type": "qr", "data": "https://example.org" } ] },
   "tape": "auto", "cut": "chain", "numbering": { "start": 1, "count": 10 } }
+{ "template": "vorrat", "series": [ { "wert": "Mehl" }, { "wert": "Zucker\nfein" } ], "cut": "chain" }
 ```
 Ein Etikett lässt sich im Editor bauen und als Vorlage speichern; die Vorlage dann per `template`
 und `variables` aus Automationen drucken.

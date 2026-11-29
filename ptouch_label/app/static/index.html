@@ -31,6 +31,11 @@
   <section class="preview-card card" aria-label="Vorschau">
     <div class="preview-head">
       <h2>Vorschau</h2>
+      <div class="pager" id="pager" hidden>
+        <button class="ghost icon" id="pagePrev" title="Vorheriges Etikett">‹</button>
+        <span id="pageInfo"></span>
+        <button class="ghost icon" id="pageNext" title="Nächstes Etikett">›</button>
+      </div>
       <div class="preview-info" id="previewInfo"></div>
     </div>
     <div class="preview-stage" id="previewStage">
@@ -42,19 +47,6 @@
       <label>Zoom <input type="range" id="zoom" min="0" max="6" step="0.5" value="0"> <span id="zoomVal">auto</span></label>
       <label class="check"><input type="checkbox" id="realColors" checked> Bandfarbe</label>
     </div>
-  </section>
-
-  <section class="card" aria-label="Etikett">
-    <div class="card-head">
-      <h2>Etikett</h2>
-      <div class="tpl-row">
-        <select id="tplSelect" aria-label="Vorlage"><option value="">– Vorlage laden –</option></select>
-        <button id="tplSave" title="Als Vorlage speichern">Speichern</button>
-        <button id="tplDelete" title="Vorlage löschen" class="ghost">Löschen</button>
-        <button id="btnNew" class="ghost" title="Neues leeres Etikett">Neu</button>
-      </div>
-    </div>
-    <div class="grid" id="labelFields"></div>
   </section>
 
   <section class="card" aria-label="Inhalt">
@@ -72,7 +64,43 @@
     </div>
     <div id="blocks" class="blocks"></div>
     <p class="hint">Platzhalter im Text: <code>{date}</code>, <code>{time}</code>, <code>{date:%Y-%m-%d}</code>,
-      <code>{n}</code> bzw. <code>{n:03d}</code> für Nummerierung, oder eigene wie <code>{inhalt}</code> (per API/Automation).</p>
+      <code>{n}</code> bzw. <code>{n:03d}</code> für Nummern, <code>{wert}</code> für die Zeile einer Serienliste,
+      oder eigene wie <code>{inhalt}</code> (per API/Automation).</p>
+  </section>
+
+  <section class="card" aria-label="Etikett">
+    <div class="card-head">
+      <h2>Etikett</h2>
+      <div class="tpl-row">
+        <select id="tplSelect" aria-label="Vorlage"><option value="">– Vorlage laden –</option></select>
+        <button id="tplSave" title="Als Vorlage speichern">Speichern</button>
+        <button id="tplDelete" title="Vorlage löschen" class="ghost">Löschen</button>
+        <button id="btnNew" class="ghost" title="Neues leeres Etikett">Neu</button>
+      </div>
+    </div>
+    <div class="grid" id="labelFields"></div>
+  </section>
+
+  <section class="card" aria-label="Serienetiketten">
+    <div class="card-head">
+      <h2>Serienetiketten</h2>
+      <div class="seg" id="seriesMode" role="radiogroup" aria-label="Serie">
+        <button data-mode="off" role="radio">Aus</button>
+        <button data-mode="list" role="radio">Liste</button>
+        <button data-mode="numbers" role="radio">Nummern</button>
+      </div>
+    </div>
+    <div id="seriesList" hidden>
+      <label class="field wide"><span>Eine Zeile pro Etikett</span>
+        <textarea id="seriesText" rows="6" placeholder="Mehl&#10;Zucker&#10;Salz|grob" autocapitalize="sentences"></textarea></label>
+      <div class="series-tools">
+        <label class="check"><input type="checkbox" id="seriesHeader"> Erste Zeile = Spaltennamen</label>
+        <label class="button-like">Datei laden (CSV/TXT)<input type="file" id="seriesFile" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></label>
+        <button id="seriesClear" class="ghost">Leeren</button>
+      </div>
+    </div>
+    <div id="seriesNumbers" class="grid" hidden></div>
+    <p class="hint" id="seriesHint"></p>
   </section>
 
   <section class="card print-card" aria-label="Drucken">
