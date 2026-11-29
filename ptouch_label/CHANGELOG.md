@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.3
+- Doku: genaue Menünamen im Printer Setting Tool (Stromversorgungseinstellungen)
+
 ## 0.3.2
 - Steckdosen-Automatik (`power_switch`) ist wieder der empfohlene Weg: Der PT-P700 lässt sich im
   Brother Printer Setting Tool so einstellen, dass er bei Netzanschluss automatisch startet

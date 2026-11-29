@@ -40,8 +40,11 @@ Per USB-Befehl lässt er sich nicht einschalten (die Ein-Taste ist rein mechanis
    2. *Printer Setting Tool* herunterladen und installieren (auch im
       „Vollständigen Treiber- & Softwarepaket“ enthalten; der Druckertreiber muss installiert sein).
    3. Drucker per USB an den PC, einschalten, Editor-Lite-LED aus.
-   4. Printer Setting Tool → PT-P700 → *Geräteeinstellungen* → automatisches Einschalten bei
-      Netzanschluss aktivieren → *Übernehmen*. Die Einstellung bleibt im Drucker gespeichert.
+   4. Printer Setting Tool → *Geräteeinstellungen* → Drucker *Brother PT-P700* → Reiter *Basis* →
+      *Stromversorgungseinstellungen*:
+      - *Autom. einschalten beim Anschluss des Netzadapters*: **Aktivieren**
+      - *Automatische Stromabschaltung bei verbundenem Netzadapter*: nach Wunsch (z. B. *Nie*)
+      → *Anwenden*. Die Einstellung bleibt im Drucker gespeichert.
    5. Test: Netzstecker ziehen und wieder einstecken – der Drucker muss von selbst angehen.
 2. Schaltbare Steckdose (Zigbee, Shelly, Tasmota …) vor das Netzteil und ihre Entität als
    `power_switch` eintragen, z. B. `switch.etikettendrucker`.
@@ -55,7 +58,7 @@ Auto-Aus ab, während die Steckdose noch an ist, erkennt das Add-on das beim nä
 die Steckdose aus und wieder ein, damit der Drucker neu startet.
 
 ### Alternativen ohne Steckdose
-- *Automatische Abschaltung* im Printer Setting Tool auf *Aus* bzw. den größten Wert stellen.
+- *Automatische Stromabschaltung bei verbundenem Netzadapter* im Printer Setting Tool auf *Nie* stellen.
 - `keep_awake` (experimentell): fragt alle N Minuten den Status ab. Ob das den Auto-Aus-Zähler
   zurücksetzt, ist nicht dokumentiert.
 
