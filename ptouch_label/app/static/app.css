@@ -203,3 +203,15 @@ dialog.gallery::backdrop { background: rgba(0,0,0,.45); }
 @media (max-width: 560px) {
   dialog.gallery { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
 }
+
+/* Mehrere Etiketten im Bereich Inhalt */
+.series-bar { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.series-bar[hidden], #seriesFileBtn[hidden], .series-hint[hidden] { display: none; }
+.series-hint { margin: 0 0 10px; }
+#seriesNumbers { margin-bottom: 10px; }
+.block.is-list { border-color: var(--accent); }
+.list-tag { font-size: 11px; font-weight: 600; color: var(--accent-fg); background: var(--accent); border-radius: 999px;
+  padding: 1px 8px; }
+@media (max-width: 560px) { .series-bar > .muted { display: none; } }
+/* iOS zoomt beim Fokussieren von Feldern unter 16 px hinein */
+@media (max-width: 560px) { input:not([type=checkbox]):not([type=range]), select, textarea { font-size: 16px; } }
