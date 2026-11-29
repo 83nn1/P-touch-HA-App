@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+- Doku: Der PT-P700 startet bei Strom-an nicht von selbst, die Steckdosen-Automatik (`power_switch`)
+  hilft bei ihm daher nicht. Empfohlen ist jetzt, Auto-Aus im Drucker per Brother Printer Setting Tool
+  abzuschalten (Schritt-für-Schritt-Anleitung)
+- Fehlermeldung beim Einschalten über die Steckdose verweist auf diese Anleitung
+
 ## 0.3.0
 - **Einschalt-Automatik:** Mit der Option `power_switch` (z. B. eine schaltbare Steckdose) schaltet das
   Add-on den Drucker vor dem Druck ein, wartet bis er am USB antwortet und schaltet ihn optional nach

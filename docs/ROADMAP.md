@@ -9,7 +9,7 @@ Stand: v0.3.0. ✅ = umgesetzt, 🔜 = als Nächstes sinnvoll, 💡 = später/Id
 - ✅ Schnitt nach jedem Etikett, Kettendruck, Halbschnitt*, ohne Schnitt, Spiegeln
 - ✅ Mehrere Etiketten in einem Auftrag (spart Vorlauf)
 - ✅ Sensor `sensor.ptouch_band` in Home Assistant
-- ✅ Einschalten vor dem Druck über schaltbare Steckdose, Ausschalten nach Leerlauf
+- ✅ Einschalten vor dem Druck über schaltbare Steckdose (nur Modelle, die bei Strom-an starten – der PT-P700 nicht)
 - 🔜 Test auf echter Hardware (PT-P700) – v0.2 ist nur ohne Drucker getestet
 - 💡 Schrumpfschlauch (HSe) mit eigener Druckfläche, 360-dpi-Modelle (PT-P900)
 

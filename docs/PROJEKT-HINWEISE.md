@@ -25,7 +25,8 @@ damit ich Etiketten aus dem Browser und aus Skripten/Automationen drucken kann.
 - PT-P700 schickt nach `ESC i a 01` (Rastermodus) eine Statusantwort, die gelesen werden muss
 - Vor jedem geschnittenen Etikett ca. 25 mm Vorlauf (Hardware); Kettendruck spart Band
 - P700 geht nach Leerlauf in Auto-Aus und verschwindet vom USB; Einschalten nur per Taste oder Strom
-  (v0.3: Option power_switch schaltet eine Steckdose). Ob er bei Strom-an selbst startet: noch ungetestet
+  Getestet 2026-11-29: P700 startet bei Strom-an NICHT selbst, Steckdose (power_switch) hilft also nicht.
+  Lösung: Auto-Aus per Brother Printer Setting Tool abschalten (Anleitung in DOCS.md)
 - Supervisor ab 2026.04: kein BUILD_FROM mehr, Basis-Image direkt per FROM im Dockerfile
 - Add-on-Hostname für rest_command: lokal `local-ptouch-label`, aus dem GitHub-Repo laut Info-Seite
 
@@ -34,4 +35,5 @@ damit ich Etiketten aus dem Browser und aus Skripten/Automationen drucken kann.
 - v0.2.0: eigener Treiber, Editor mit Blöcken (Text, Barcode, QR, Bild, Linie, Abstand), Vorlagen,
   Nummerierung, Platzhalter, Verlauf, Sensor. Nur ohne Drucker getestet (Trockenlauf + Tests).
 - v0.3.0: Einschalt-Automatik über Steckdose (power_switch), Wachhalten (experimentell)
+- v0.3.1: Doku: Auto-Aus per Printer Setting Tool abschalten; Steckdose beim P700 wirkungslos
 - Nächste Schritte: siehe docs/ROADMAP.md

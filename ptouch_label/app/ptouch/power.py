@@ -84,7 +84,8 @@ class PowerManager:
             raise PrinterNotFound(
                 f"{self.entity} ist an, aber der Drucker meldet sich nach {self.on_timeout:g} s nicht am USB. "
                 "Startet der P-touch nicht von selbst, wenn er Strom bekommt, hilft die Steckdose nicht – "
-                "dann Auto-Aus im Drucker abschalten (siehe Doku).")
+                "dann Auto-Aus im Drucker abschalten (Doku: „Drucker schaltet sich von selbst aus“). "
+                "Der PT-P700 startet bei Strom-an nicht von selbst.")
 
     def turn_on(self):
         if not self.configured:

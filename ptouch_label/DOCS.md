@@ -32,30 +32,30 @@ Messer). Kettendruck und mehrere Etiketten in einem Auftrag sparen Band.
 
 ## Drucker schaltet sich von selbst aus
 Der P-touch geht nach einer Weile ohne Benutzung in „Auto-Aus“ und verschwindet dann vom USB.
-Per USB-Befehl lässt er sich nicht wieder einschalten (die Ein-Taste ist rein mechanisch).
-Es gibt drei Wege, von einfach nach komfortabel:
+Per USB-Befehl lässt er sich nicht wieder einschalten (die Ein-Taste ist rein mechanisch), und der
+**PT-P700 startet auch nicht von selbst, wenn er wieder Strom bekommt** (getestet). Deshalb:
 
-1. **Auto-Aus im Drucker abschalten** (ohne Zusatzhardware): Am Windows-PC das Brother
-   *Printer Setting Tool* (kommt mit dem Druckertreiber / P-touch Editor) öffnen →
-   *Geräteeinstellungen* → *Automatische Abschaltung (Netzteil)* auf *Aus* stellen, falls dein Gerät
-   die Einstellung anbietet. Die Einstellung bleibt im Drucker gespeichert.
-2. **Schaltbare Steckdose** vor dem Netzteil (Zigbee, Shelly, Tasmota …) und ihre Entität als
-   `power_switch` eintragen, z. B. `switch.etikettendrucker`. Vor jedem Druck schaltet das Add-on
-   die Steckdose ein und wartet, bis der Drucker am USB antwortet (`power_on_timeout`).
-   Mit `power_off_idle` (Minuten) schaltet es die Steckdose nach dem letzten Druck wieder aus.
-   In der Oberfläche erscheint oben ein Knopf *Einschalten*.
-   **Vorher einmal testen:** Drucker einschalten, Netzstecker ziehen, wieder einstecken.
-   Startet er von selbst, klappt die Steckdosen-Lösung. Startet er nicht, nimm Weg 1.
-3. **Wachhalten** (experimentell): `keep_awake` fragt alle N Minuten den Status ab. Ob das den
-   Auto-Aus-Zähler des Druckers zurücksetzt, ist nicht dokumentiert. Einfach mit einem Wert
-   unter der Abschaltzeit ausprobieren.
+1. **Auto-Aus im Drucker abschalten (empfohlen):**
+   1. Auf <https://support.brother.com> nach „PT-P700“ suchen → *Downloads* → Windows-Version wählen.
+   2. *Printer Setting Tool* herunterladen und installieren (ist auch im
+      „Vollständigen Treiber- & Softwarepaket“ enthalten). Der Druckertreiber muss installiert sein.
+   3. Drucker per USB an den PC, einschalten, Editor-Lite-LED aus.
+   4. Printer Setting Tool → PT-P700 wählen → *Geräteeinstellungen* →
+      *Automatische Abschaltung* (bei Netzteil) auf *Aus* bzw. den größten Wert stellen → *Übernehmen*.
+   5. Drucker wieder an den Raspberry Pi. Die Einstellung bleibt im Drucker gespeichert.
+2. **Wachhalten** (experimentell, falls 1. nicht geht): `keep_awake` fragt alle N Minuten den
+   Status ab. Ob das den Auto-Aus-Zähler zurücksetzt, ist nicht dokumentiert. Mit einem Wert unter
+   der Abschaltzeit ausprobieren.
+3. **Schaltbare Steckdose** (`power_switch`) – **beim PT-P700 wirkungslos**, nur für Modelle, die
+   bei Strom-an selbst starten. Vor jedem Druck schaltet das Add-on die Entität ein und wartet, bis der
+   Drucker am USB antwortet (`power_on_timeout`), mit `power_off_idle` wieder aus.
 
 ## Optionen
 - `log_level`: `debug` zeigt Details zu jedem Druckauftrag.
 - `dry_run`: druckt nicht, sondern simuliert einen Drucker mit 12-mm-Band (zum Ausprobieren).
 - `publish_sensor` / `sensor_interval`: legt `sensor.ptouch_band` in Home Assistant an
   (Zustand = eingelegte Bandbreite, Fehlermeldung oder `aus`, Attribute: Bandfarbe, Schriftfarbe, Modell).
-- `power_switch`: Entität der Steckdose des Druckers (leer = keine Einschalt-Automatik).
+- `power_switch`: Entität der Steckdose des Druckers (leer = keine Einschalt-Automatik; beim PT-P700 wirkungslos, s. o.).
 - `power_on_timeout`: Sekunden, die nach dem Einschalten auf den Drucker gewartet wird.
 - `power_off_idle`: Minuten nach dem letzten Druck, bis die Steckdose ausgeht (0 = nie).
 - `keep_awake`: Minuten zwischen Statusabfragen zum Wachhalten (0 = aus, experimentell).
