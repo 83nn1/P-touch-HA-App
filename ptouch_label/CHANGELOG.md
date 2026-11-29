@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.5
+- Seitenleisten-Eintrag „Etiketten“ auch für Benutzer ohne Admin-Rechte (`panel_admin: false`)
+
 ## 0.6.4
 - „Platzhalter einfügen“ ist jetzt ein farbiger Knopf unter dem Textfeld und nicht mehr zu übersehen
 - **`{cut}`**: an dieser Stelle schneiden. Der Text danach wird ein eigenes Etikett, alles in einem Druck
