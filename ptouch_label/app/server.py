@@ -17,6 +17,9 @@ Endpunkte (alle JSON):
   PUT    /api/templates/<id>        Vorlage speichern   {"name", "label"}
   DELETE /api/templates/<id>        Vorlage löschen
   GET    /api/history               letzte Druckaufträge
+  DELETE /api/history/<id>          Eintrag aus dem Verlauf löschen
+  DELETE /api/history               ganzen Verlauf löschen
+  GET    /api/power                 Zustand der Steckdose (ohne USB-Abfrage)
   POST   /api/power                 Drucker über Steckdose ein-/ausschalten {"state": "on"|"off"}
 
 Body für preview/print:
@@ -262,12 +265,17 @@ def index():
 @app.get("/api/status")
 def status():
     force = request.args.get("refresh") == "1"
-    extra = {"power_switch": power.entity}
+    extra = {"power_switch": power.entity, "power_state": power.state()}
     try:
         data = printer_status(0 if force else 3)
         return jsonify(ok=True, **data, **extra)
     except PrinterError as err:
         return jsonify(ok=False, error=str(err), off=isinstance(err, PrinterNotFound), **extra)
+
+
+@app.get("/api/power")
+def power_state():
+    return jsonify(ok=True, entity=power.entity, state=power.state())
 
 
 @app.post("/api/power")
@@ -405,6 +413,18 @@ def delete_template(tpl_id):
 @app.get("/api/history")
 def history():
     return jsonify(history=storage.history())
+
+
+@app.delete("/api/history")
+def clear_history():
+    storage.delete_history()
+    return jsonify(ok=True)
+
+
+@app.delete("/api/history/<entry_id>")
+def delete_history_entry(entry_id):
+    storage.delete_history(entry_id)
+    return jsonify(ok=True)
 
 
 # --------------------------------------------------------------------------- #

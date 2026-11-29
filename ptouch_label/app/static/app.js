@@ -380,6 +380,44 @@ async function printLabel() {
   } finally { btn.disabled = false; }
 }
 
+function renderTape(s) {
+  const chip = $("#tapeChip");
+  const sw = $("#tapeSwatch");
+  if (s && s.ok && s.tape_mm) {
+    const mm = s.tape_mm === 4 ? 3.5 : s.tape_mm;
+    chip.className = "tape-chip" + (s.errors.length ? " warn" : "");
+    sw.style.background = s.tape_color_hex;
+    sw.style.color = s.text_color_hex;
+    sw.style.height = `${Math.round(10 + mm * 0.9)}px`;
+    $("#tapeWidth").textContent = s.tape_label;
+    $("#tapeColor").textContent = `${s.text_color} auf ${s.tape_color}`;
+    chip.title = `Eingelegtes Band: ${s.tape_label}, ${s.text_color} auf ${s.tape_color} (${s.media_type})`;
+  } else if (s && s.ok) {
+    chip.className = "tape-chip none warn"; sw.removeAttribute("style");
+    $("#tapeWidth").textContent = "Kein Band"; $("#tapeColor").textContent = s.errors.join(", ") || "eingelegt?";
+  } else {
+    chip.className = "tape-chip none"; sw.removeAttribute("style");
+    $("#tapeWidth").textContent = "–";
+    $("#tapeColor").textContent = lastTape ? `zuletzt ${lastTape}` : "Drucker aus";
+  }
+  if (s && s.ok && s.tape_mm) lastTape = `${s.tape_label} ${s.tape_color}`;
+}
+
+let lastTape = null;
+let powerBusy = false;
+
+function renderPower(state) {
+  const t = $("#powerToggle");
+  t.hidden = !(printerStatus && printerStatus.power_switch);
+  if (t.hidden || powerBusy) return;
+  const on = state === "on", known = state === "on" || state === "off";
+  t.className = "power" + (on ? " on" : "") + (known ? "" : " unknown");
+  t.setAttribute("aria-checked", String(on));
+  $("#powerText").textContent = known ? (on ? "Strom an" : "Strom aus") : "Steckdose ?";
+  t.title = `${printerStatus.power_switch}: ${known ? (on ? "an" : "aus") : (state || "nicht lesbar")} – klicken zum ${on ? "Ausschalten" : "Einschalten"}`;
+  $("#btnPower").hidden = !(printerStatus.off && on);
+}
+
 async function loadStatus(refresh = false) {
   const pill = $("#statusPill");
   try {
@@ -387,23 +425,44 @@ async function loadStatus(refresh = false) {
     printerStatus = s;
     if (s.ok) {
       pill.className = "pill " + (s.dry_run ? "dry" : s.errors.length ? "err" : "ok");
-      $("#statusText").textContent = `${s.model} · ${s.tape_label} ${s.tape_color}${s.errors.length ? " · " + s.errors.join(", ") : ""}`;
+      $("#statusText").textContent = `${s.model}${s.errors.length ? " · " + s.errors.join(", ") : " · bereit"}`;
     } else {
       pill.className = "pill " + (s.off ? "off" : "err");
       $("#statusText").textContent = s.off ? (s.power_switch ? "Drucker aus – wird beim Drucken eingeschaltet" : "Drucker aus oder nicht angeschlossen")
         : (s.error || "Drucker nicht erreichbar");
     }
-    $("#btnPower").hidden = !(s.off && s.power_switch);
+    renderTape(s);
+    renderPower(s.power_state);
     const info = $("#printerInfo");
     const rows = s.ok ? [["Modell", s.model], ["USB", s.usb_id], ["Band", `${s.tape_label}, ${s.media_type}`],
       ["Bandfarbe", s.tape_color], ["Schriftfarbe", s.text_color], ["Druckbar", `${s.printable_dots} Punkte (180 dpi)`],
       ["Fehler", s.errors.join(", ") || "keine"]] : [["Status", s.error]];
+    if (s.power_switch) rows.push(["Steckdose", `${s.power_switch} (${s.power_state || "?"})`]);
     info.replaceChildren(...rows.flatMap(([k, v]) => { const dt = document.createElement("dt"); dt.textContent = k;
       const dd = document.createElement("dd"); dd.textContent = v; return [dt, dd]; }));
   } catch (e) {
     pill.className = "pill err"; $("#statusText").textContent = "Fehler: " + e.message;
+    renderTape(null);
   }
   if (state.label.tape === "auto") { renderLabelFields(); changed(); }
+}
+
+async function togglePower() {
+  const t = $("#powerToggle");
+  const turnOn = t.getAttribute("aria-checked") !== "true";
+  powerBusy = true; t.disabled = true;
+  $("#powerText").textContent = turnOn ? "Schalte ein …" : "Schalte aus …";
+  try { await api("api/power", { json: { state: turnOn ? "on" : "off" } }); }
+  catch (e) { alertMsg(e.message); }
+  finally { powerBusy = false; t.disabled = false; await loadStatus(true); }
+}
+
+async function pollPower() {
+  if (document.hidden || powerBusy || !printerStatus || !printerStatus.power_switch) return;
+  try {
+    const { state: st } = await api("api/power");
+    if (st !== printerStatus.power_state) await loadStatus(true);
+  } catch { /* ignorieren */ }
 }
 
 async function loadTemplates(select) {
@@ -431,10 +490,25 @@ async function loadHistory() {
       const li = document.createElement("li");
       const s = document.createElement("span");
       s.textContent = `${new Date(h.time * 1000).toLocaleString("de-DE")} · ${h.count}× ${h.tape_mm} mm · ${h.summary || "–"}`;
+      s.title = s.textContent;
       li.appendChild(s);
-      if (h.label) { const b = document.createElement("button"); b.textContent = "Laden"; b.onclick = () => setLabel(h.label); li.appendChild(b); }
+      const acts = document.createElement("span"); acts.className = "history-btns";
+      if (h.label) { const b = document.createElement("button"); b.textContent = "Laden"; b.onclick = () => setLabel(h.label); acts.appendChild(b); }
+      if (h.id) {
+        const d = document.createElement("button");
+        d.className = "ghost icon danger"; d.textContent = "✕"; d.title = "Aus dem Verlauf löschen";
+        d.onclick = async () => {
+          d.disabled = true;
+          try { await api(`api/history/${encodeURIComponent(h.id)}`, { method: "DELETE" }); }
+          catch (e) { alertMsg(e.message); }
+          loadHistory();
+        };
+        acts.appendChild(d);
+      }
+      li.appendChild(acts);
       return li;
     }));
+    $("#historyClear").hidden = !history.length;
     if (!history.length) ul.innerHTML = '<li class="muted">Noch nichts gedruckt</li>';
   } catch { /* ignorieren */ }
 }
@@ -467,6 +541,18 @@ function bind() {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); printLabel(); }
   });
   $("#statusPill").addEventListener("click", () => loadStatus(true));
+  $("#powerToggle").addEventListener("click", togglePower);
+  const top = document.querySelector(".top");
+  const setTopH = () => document.documentElement.style.setProperty("--top-h", `${top.offsetHeight}px`);
+  if (window.ResizeObserver) new ResizeObserver(setTopH).observe(top);
+  setTopH();
+  setInterval(pollPower, 20000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) loadStatus(); });
+  $("#historyClear").addEventListener("click", async () => {
+    if (!confirm("Ganzen Verlauf löschen?")) return;
+    try { await api("api/history", { method: "DELETE" }); } catch (e) { alertMsg(e.message); }
+    loadHistory();
+  });
   $("#btnPower").addEventListener("click", async () => {
     const b = $("#btnPower"); b.disabled = true; $("#statusText").textContent = "Schalte Drucker ein …";
     try { await api("api/power", { json: { state: "on" } }); }

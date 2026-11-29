@@ -13,7 +13,14 @@
     <span>P-touch Etiketten</span>
   </div>
   <div class="top-right">
-  <button id="btnPower" class="primary small" hidden title="Steckdose des Druckers einschalten">Einschalten</button>
+  <div id="tapeChip" class="tape-chip none" title="Eingelegtes Band">
+    <span class="tape-swatch" id="tapeSwatch">Abc</span>
+    <span class="tape-text"><strong id="tapeWidth">–</strong><small id="tapeColor">kein Band erkannt</small></span>
+  </div>
+  <button id="powerToggle" class="power" hidden role="switch" aria-checked="false" title="Steckdose des Druckers schalten">
+    <span class="track"><span class="knob"></span></span><span id="powerText">Strom</span>
+  </button>
+  <button id="btnPower" class="primary small" hidden title="Drucker über die Steckdose neu starten">Drucker starten</button>
   <button id="statusPill" class="pill" title="Druckerstatus aktualisieren">
     <span class="dot"></span><span id="statusText">Suche Drucker …</span>
   </button>
@@ -82,6 +89,7 @@
     <details>
       <summary><h2>Verlauf</h2></summary>
       <ul id="history" class="history"></ul>
+      <div class="history-actions"><button id="historyClear" class="ghost danger" hidden>Verlauf leeren</button></div>
     </details>
   </section>
 

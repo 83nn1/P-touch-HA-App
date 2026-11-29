@@ -132,7 +132,16 @@ class PowerManager:
 
     def turn_off(self):
         if self.configured:
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
             self.call_service("turn_off", self.entity)
+
+    def state(self) -> str | None:
+        """Zustand der Steckdose aus HA ("on"/"off"/"unavailable" …), None ohne Steckdose."""
+        if not (self.configured and self.get_state):
+            return None
+        return self.get_state(self.entity)
 
     def touch(self):
         """Nach Benutzung aufrufen: startet den Leerlauf-Timer für das Ausschalten neu."""

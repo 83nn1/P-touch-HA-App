@@ -321,3 +321,40 @@ def test_power_manager_cycles_when_plug_already_on():
     pm = PowerManager("switch.p", call, probe, on_timeout=0.2, poll_s=0.01, cycle_off_s=0)
     assert pm.ensure_on() == {"ok": True}
     assert calls == ["turn_on", "turn_off", "turn_on"]
+
+
+def test_api_history_delete(client):
+    c, server = client
+    for t in ("A", "B", "C"):
+        assert c.post("/api/print", json={"text": t}).status_code == 200
+    items = c.get("/api/history").json["history"]
+    assert len(items) == 3 and all(h.get("id") for h in items)
+    assert c.delete(f"/api/history/{items[1]['id']}").status_code == 200
+    rest = c.get("/api/history").json["history"]
+    assert [h["id"] for h in rest] == [items[0]["id"], items[2]["id"]]
+    assert c.delete("/api/history/gibtsnicht").status_code == 400
+    assert c.delete("/api/history").status_code == 200
+    assert c.get("/api/history").json["history"] == []
+
+
+def test_history_migrates_old_entries(tmp_path):
+    import json as _json  # noqa: PLC0415
+    from ptouch.storage import Storage  # noqa: PLC0415
+    st = Storage(str(tmp_path))
+    with open(st.history_file, "w", encoding="utf-8") as fh:
+        _json.dump([{"time": 1, "count": 1}, {"time": 2, "count": 2}], fh)
+    items = st.history()
+    assert all(h["id"] for h in items) and len({h["id"] for h in items}) == 2
+    st.add_history({"count": 3})
+    assert len(st.history()) == 3
+
+
+def test_api_power_state(client):
+    c, server = client
+    assert c.get("/api/power").json == {"ok": True, "entity": None, "state": None}
+    states = {"light.plug": "on"}
+    server.power.entity = "light.plug"
+    server.power.get_state = states.get
+    assert c.get("/api/power").json["state"] == "on"
+    st = c.get("/api/status").json
+    assert st["power_switch"] == "light.plug" and st["power_state"] == "on"
