@@ -493,6 +493,10 @@ function renderBlocks() {
       if (def.type === "file" || def.key === "dither" || def.key === "icon" || def.key === "border") renderBlocks();
       changed();
     });
+    if (b.type === "text") {
+      const ta = $(".block-body textarea", el);
+      if (ta) ta.closest("label").after(placeholderPicker(ta));
+    }
     if (b.type === "stack") {
       $(".block-body", el).appendChild(rowsEditor(b, () => { sum.textContent = summary(b); changed(); }));
     }
@@ -510,6 +514,56 @@ function renderBlocks() {
     $("[data-act=down]", el).disabled = i === state.label.blocks.length - 1;
     list.appendChild(el);
   });
+}
+
+// --------------------------------------------------------------------------- //
+// Platzhalter-Liste im Textblock (antippen = einfügen)
+// --------------------------------------------------------------------------- //
+const PH_KEY = "ptouch.phOpen";
+function placeholderList() {
+  const now = new Date(), p2 = (x) => String(x).padStart(2, "0");
+  const d = `${p2(now.getDate())}.${p2(now.getMonth() + 1)}.${now.getFullYear()}`;
+  const t = `${p2(now.getHours())}:${p2(now.getMinutes())}`;
+  return [
+    ["{date}", `Heutiges Datum, z. B. ${d}`],
+    ["{time}", `Uhrzeit, z. B. ${t}`],
+    ["{datetime}", `Datum und Uhrzeit, z. B. ${d} ${t}`],
+    ["{date:%Y-%m-%d}", `Datum andersrum, z. B. ${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`],
+    ["{date:%m/%Y}", `Monat und Jahr, z. B. ${p2(now.getMonth() + 1)}/${now.getFullYear()} (Haltbarkeit)`],
+    ["{n}", "Laufende Nummer 1, 2, 3 … (bei „Nummern“)"],
+    ["{n:03d}", "Nummer dreistellig 001, 002 … (bei „Nummern“)"],
+    ["{wert}", "Die Zeile aus der Liste (bei „Jede Zeile eins“)"],
+  ];
+}
+
+function placeholderPicker(ta) {
+  const det = document.createElement("details");
+  det.className = "ph-list wide";
+  try { det.open = localStorage.getItem(PH_KEY) === "1"; } catch { /* egal */ }
+  det.addEventListener("toggle", () => { try { localStorage.setItem(PH_KEY, det.open ? "1" : "0"); } catch { /* egal */ } });
+  const sum = document.createElement("summary");
+  sum.textContent = "Platzhalter einfügen";
+  const ul = document.createElement("ul");
+  for (const [ph, desc] of placeholderList()) {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "ph-btn"; btn.title = "In den Text einfügen";
+    const code = document.createElement("code"); code.textContent = ph;
+    const span = document.createElement("span"); span.textContent = desc;
+    btn.append(code, span);
+    btn.addEventListener("click", () => {
+      const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
+      ta.setRangeText(ph, a, b, "end");
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+      if (!matchMedia("(pointer: coarse)").matches) ta.focus({ preventScroll: true });
+    });
+    li.appendChild(btn); ul.appendChild(li);
+  }
+  const note = document.createElement("p");
+  note.className = "hint";
+  note.innerHTML = "Eigene Platzhalter wie <code>{inhalt}</code> füllst du per API oder Automation.";
+  det.append(sum, ul, note);
+  return det;
 }
 
 function renderAll() { renderLabelFields(); renderBlocks(); renderPrintFields(); }

@@ -215,3 +215,16 @@ dialog.gallery::backdrop { background: rgba(0,0,0,.45); }
 @media (max-width: 560px) { .series-bar > .muted { display: none; } }
 /* iOS zoomt beim Fokussieren von Feldern unter 16 px hinein */
 @media (max-width: 560px) { input:not([type=checkbox]):not([type=range]), select, textarea { font-size: 16px; } }
+
+/* Drucken im Bereich Inhalt */
+.print-part { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 14px; }
+.print-head { margin-bottom: 10px; }
+/* Platzhalter-Liste */
+.ph-list { grid-column: 1 / -1; margin-top: -4px; }
+.ph-list > summary { font-size: 13px; color: var(--muted); }
+.ph-list[open] > summary { margin-bottom: 6px; }
+.ph-list ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+.ph-btn { width: 100%; display: flex; align-items: baseline; gap: 10px; text-align: left; padding: 6px 10px; font-size: 13px; }
+.ph-btn code { flex: none; font-weight: 600; }
+.ph-btn span { color: var(--muted); }
+.ph-list .hint { margin-top: 6px; }
