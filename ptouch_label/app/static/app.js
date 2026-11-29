@@ -4,7 +4,8 @@
 const $ = (sel, el = document) => el.querySelector(sel);
 const DRAFT_KEY = "ptouch-draft-v2";
 
-const TYPE_NAMES = { text: "Text", barcode: "Barcode", qr: "QR-Code", image: "Bild", line: "Linie", spacer: "Abstand" };
+const TYPE_NAMES = { text: "Text", barcode: "Barcode", qr: "QR-Code", image: "Bild", line: "Linie", spacer: "Abstand",
+  icon: "Symbol", stack: "Tabelle" };
 
 const DEFAULTS = {
   text: () => ({ type: "text", text: "", font: "", size: 0, bold: false, italic: false, underline: false,
@@ -14,7 +15,12 @@ const DEFAULTS = {
   image: () => ({ type: "image", src: "", scale: 100, threshold: 50, dither: false, contrast: 0, rotate: 0, invert_image: false }),
   line: () => ({ type: "line", thickness: 2, padding: 1 }),
   spacer: () => ({ type: "spacer", width: 3 }),
+  icon: () => ({ type: "icon", icon: "printer", scale: 100 }),
+  stack: () => ({ type: "stack", border: "grid", line_width: 2, width: 0, invert: false,
+    rows: [{ kind: "text", text: "", bold: true }, { kind: "text", text: "" }] }),
 };
+let iconList = [];
+const iconOptions = () => iconList.map((i) => [i.id, i.label]);
 
 const newLabel = () => ({ tape: "auto", length: 0, margin: 2, gap: 2, align: "center", frame: "none",
   frame_width: 2, invert: false, blocks: [DEFAULTS.text()] });
@@ -138,7 +144,7 @@ const PRINT_FIELDS = [
   { key: "copies", label: "Anzahl", type: "number", min: 1, max: 100 },
   { key: "cut", label: "Schneiden", type: "select", options: () => [
     ["full", "Nach jedem Etikett"], ["chain", "Kettendruck (Band sparen)"],
-    ["half", "Halbschnitt (falls unterstützt)"], ["none", "Nicht schneiden"]] },
+    ["strip", "Ein Streifen mit Schnittlinien"], ["half", "Halbschnitt (falls unterstützt)"], ["none", "Nicht schneiden"]] },
   { key: "mirror", label: "Spiegeln", type: "checkbox" },
 ];
 
@@ -156,9 +162,15 @@ async function readImage(file) {
   });
   // große Fotos verkleinern: mehr als ~600 px Höhe braucht das 24-mm-Band (128 Punkte) nie
   const img = new Image();
-  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+  const ok = await new Promise((res) => { img.onload = () => res(true); img.onerror = () => res(false); img.src = url; });
+  if (!ok) {
+    // Browser kennt das Format nicht (z. B. HEIC am PC): auf dem Server umwandeln
+    const fd = new FormData(); fd.append("file", file);
+    try { return (await api("api/image", { method: "POST", body: fd })).src; }
+    catch (e) { alertMsg(e.message); return undefined; }
+  }
   const max = 1200;
-  if (img.width <= max && img.height <= max && url.length < 1_500_000) return url;
+  if (img.width <= max && img.height <= max && url.length < 1_500_000 && !/heic|heif/i.test(file.type)) return url;
   const s = Math.min(1, max / Math.max(img.width, img.height));
   const c = document.createElement("canvas");
   c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
@@ -200,7 +212,7 @@ const BLOCK_FIELDS = {
     { key: "border", label: "Rand (Module)", type: "number", min: 0, max: 4 },
   ],
   image: [
-    { key: "src", label: "Bilddatei", type: "file", accept: "image/*", wide: true, read: readImage,
+    { key: "src", label: "Bilddatei (PNG, JPEG, HEIC …)", type: "file", accept: "image/*,.heic,.heif", wide: true, read: readImage,
       extra: (o) => { const i = document.createElement("img"); i.className = "thumb"; if (o.src) i.src = o.src; else i.hidden = true; return i; } },
     { key: "scale", label: "Höhe (%)", type: "number", min: 10, max: 100, step: 5 },
     { key: "threshold", label: "Schwellwert (%)", type: "number", min: 1, max: 99, when: (o) => !o.dither },
@@ -214,12 +226,88 @@ const BLOCK_FIELDS = {
     { key: "padding", label: "Abstand (mm)", type: "number", min: 0, max: 20, step: 0.5 },
   ],
   spacer: [{ key: "width", label: "Breite (mm)", type: "number", min: 0.5, max: 200, step: 0.5 }],
+  icon: [
+    { key: "icon", label: "Symbol", type: "select", options: iconOptions, wide: true,
+      extra: (o) => { const i = document.createElement("img"); i.className = "icon-thumb"; i.alt = "";
+        i.src = `api/icons/${encodeURIComponent(o.icon)}.png`; return i; } },
+    { key: "scale", label: "Höhe (%)", type: "number", min: 10, max: 100, step: 5 },
+    { key: "invert", label: "Invertiert", type: "checkbox" },
+  ],
+  stack: [
+    { key: "border", label: "Linien", type: "select",
+      options: () => [["grid", "Tabelle mit Rahmen"], ["lines", "nur zwischen Zeilen"], ["none", "keine"]] },
+    { key: "line_width", label: "Linienstärke (Punkte)", type: "number", min: 1, max: 8, when: (o) => o.border !== "none" },
+    { key: "width", label: "Breite (mm, 0 = auto)", type: "number", min: 0, max: 300, step: 1 },
+    { key: "invert", label: "Ganze Tabelle invertiert", type: "checkbox" },
+  ],
 };
+
+const WEIGHTS = [["0.6", "klein"], ["1", "normal"], ["1.5", "groß"], ["2", "sehr groß"]];
+const ROW_FIELDS = [
+  { key: "kind", label: "Art", type: "select",
+    options: () => [["text", "Text"], ["barcode", "Barcode"], ["qr", "QR-Code"], ["icon", "Symbol"]] },
+  { key: "text", label: "Inhalt", type: "text", when: (r) => r.kind !== "icon", placeholder: "Text, {n}, {date} …" },
+  { key: "text", label: "Symbol", type: "select", options: iconOptions, when: (r) => r.kind === "icon" },
+  { key: "weight", label: "Höhe", type: "select", parse: Number, options: () => WEIGHTS },
+  { key: "align", label: "Ausrichtung", type: "select", options: alignOptions, when: (r) => !r.kind || r.kind === "text" },
+  { key: "bold", label: "Fett", type: "checkbox", when: (r) => !r.kind || r.kind === "text" },
+  { key: "invert", label: "Weiß auf Schwarz", type: "checkbox" },
+];
+
+function rowsEditor(b, onChange) {
+  const wrap = document.createElement("div");
+  wrap.className = "rows";
+  b.rows = b.rows || [];
+  b.rows.forEach((r, i) => {
+    r.kind = r.kind || "text";
+    const view = { ...r, weight: String(r.weight ?? 1), align: r.align || "center" };
+    const item = document.createElement("div");
+    item.className = "row-item";
+    const head = document.createElement("div");
+    head.className = "row-head";
+    const t = document.createElement("strong"); t.textContent = `Zeile ${i + 1}`;
+    const sp = document.createElement("span"); sp.className = "spacer";
+    head.append(t, sp);
+    for (const [act, label, title] of [["up", "↑", "Nach oben"], ["down", "↓", "Nach unten"], ["del", "✕", "Zeile entfernen"]]) {
+      const btn = document.createElement("button");
+      btn.className = "ghost icon" + (act === "del" ? " danger" : ""); btn.textContent = label; btn.title = title;
+      btn.disabled = (act === "up" && i === 0) || (act === "down" && i === b.rows.length - 1) || (act === "del" && b.rows.length === 1);
+      btn.onclick = () => {
+        if (act === "del") b.rows.splice(i, 1);
+        if (act === "up") [b.rows[i - 1], b.rows[i]] = [b.rows[i], b.rows[i - 1]];
+        if (act === "down") [b.rows[i + 1], b.rows[i]] = [b.rows[i], b.rows[i + 1]];
+        renderBlocks(); onChange();
+      };
+      head.appendChild(btn);
+    }
+    const grid = document.createElement("div"); grid.className = "grid";
+    fill(grid, ROW_FIELDS, view, (def) => {
+      r[def.key] = view[def.key];
+      if (def.key === "kind") {
+        if (view.kind === "icon" && !iconList.some((x) => x.id === r.text)) r.text = "printer";
+        if (view.kind !== "icon" && iconList.some((x) => x.id === r.text)) r.text = "";
+        renderBlocks();
+      }
+      onChange();
+    });
+    item.append(head, grid);
+    wrap.appendChild(item);
+  });
+  if (b.rows.length < 6) {
+    const add = document.createElement("button");
+    add.textContent = "+ Zeile"; add.className = "add-row-btn";
+    add.onclick = () => { b.rows.push({ kind: "text", text: "" }); renderBlocks(); onChange(); };
+    wrap.appendChild(add);
+  }
+  return wrap;
+}
 
 function summary(b) {
   if (b.type === "text") return (b.text || "").split("\n").filter(Boolean).join(" / ");
   if (b.type === "barcode" || b.type === "qr") return b.data || "";
   if (b.type === "spacer") return `${b.width} mm`;
+  if (b.type === "icon") return (iconList.find((i) => i.id === b.icon) || {}).label || b.icon || "";
+  if (b.type === "stack") return (b.rows || []).map((r) => r.kind === "icon" ? `[${r.text}]` : r.text).filter(Boolean).join(" / ");
   return "";
 }
 
@@ -384,9 +472,12 @@ function renderBlocks() {
     sum.textContent = summary(b);
     fill($(".block-body", el), BLOCK_FIELDS[b.type] || [], b, (def) => {
       sum.textContent = summary(b);
-      if (def.type === "file" || def.key === "dither") renderBlocks();
+      if (def.type === "file" || def.key === "dither" || def.key === "icon" || def.key === "border") renderBlocks();
       changed();
     });
+    if (b.type === "stack") {
+      $(".block-body", el).appendChild(rowsEditor(b, () => { sum.textContent = summary(b); changed(); }));
+    }
     $(".collapse", el).onclick = () => { state.collapsed[b._id] = !state.collapsed[b._id]; el.classList.toggle("collapsed"); };
     el.querySelectorAll("[data-act]").forEach((btn) => btn.addEventListener("click", () => {
       const blocks = state.label.blocks;
@@ -442,13 +533,13 @@ async function preview() {
     if (seq !== previewSeq) return;
     lastPreview = data;
     state.page = data.page || 0;
-    $("#pager").hidden = data.count <= 1;
+    $("#pager").hidden = data.count <= 1 || data.strip;
     $("#pageInfo").textContent = `${state.page + 1} / ${data.count}`;
     $("#pagePrev").disabled = state.page <= 0;
     $("#pageNext").disabled = state.page >= data.count - 1;
     await drawPreview();
     const parts = [`${data.tape_mm === 4 ? "3,5" : data.tape_mm} mm Band${data.tape_detected ? " (erkannt)" : ""}`,
-      `Länge ≈ ${data.length_mm.toLocaleString("de-DE")} mm`];
+      `${data.strip ? `Streifen mit ${data.count} Etiketten, ` : ""}Länge ≈ ${data.length_mm.toLocaleString("de-DE")} mm`];
     $("#previewInfo").textContent = parts.join(" · ");
     const w = $("#warnings"); w.className = "warnings"; w.textContent = data.warnings.join("\n");
   } catch (e) {
@@ -708,6 +799,9 @@ function bind() {
   });
   $("#statusPill").addEventListener("click", () => loadStatus(true));
   $("#powerToggle").addEventListener("click", togglePower);
+  $("#btnGallery").addEventListener("click", openGallery);
+  $("#galleryClose").addEventListener("click", closeGallery);
+  $("#gallery").addEventListener("click", (e) => { if (e.target.id === "gallery") closeGallery(); });
   document.querySelectorAll("#seriesMode button").forEach((b) => b.addEventListener("click", () => {
     state.series.mode = b.dataset.mode; state.page = 0;
     renderPrintFields(); changed();
@@ -780,6 +874,56 @@ function alertMsg(text, ok = false) {
   const m = $("#printMsg"); m.className = "msg " + (ok ? "ok" : "err"); m.textContent = text;
 }
 
+async function loadIcons() {
+  try { iconList = (await api("api/icons")).icons; } catch { iconList = []; }
+}
+
+// --------------------------------------------------------------------------- //
+// Vorlagen-Galerie
+// --------------------------------------------------------------------------- //
+async function openGallery() {
+  const dlg = $("#gallery");
+  const grid = $("#galleryGrid");
+  grid.replaceChildren();
+  $("#galleryInfo").textContent = "Lade Vorlagen …";
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+  try {
+    const tape = state.label.tape === "auto" ? "auto" : state.label.tape;
+    const data = await api(`api/gallery?tape=${encodeURIComponent(tape)}`);
+    $("#galleryInfo").textContent = `Vorschau für ${data.tape_mm === 4 ? "3,5" : data.tape_mm} mm Band. Antippen zum Übernehmen.`;
+    grid.replaceChildren(...data.items.map((it) => {
+      const card = document.createElement("button");
+      card.className = "gal-item";
+      const pv = document.createElement("div"); pv.className = "gal-preview";
+      if (it.preview) { const im = document.createElement("img"); im.src = it.preview; im.alt = ""; pv.appendChild(im); }
+      else { pv.textContent = it.error || "passt nicht"; pv.classList.add("muted"); }
+      const name = document.createElement("strong"); name.textContent = it.name;
+      const desc = document.createElement("span"); desc.className = "muted";
+      desc.textContent = `${it.description} · empfohlen ${it.tape} mm`;
+      card.append(pv, name, desc);
+      card.onclick = () => { applyGalleryItem(it); closeGallery(); };
+      return card;
+    }));
+  } catch (e) { $("#galleryInfo").textContent = "Fehler: " + e.message; }
+}
+
+function closeGallery() {
+  const dlg = $("#gallery");
+  if (dlg.close) dlg.close(); else dlg.removeAttribute("open");
+}
+
+function applyGalleryItem(it) {
+  $("#tplSelect").value = "";
+  state.series = { mode: "off", text: "", header: false, ...(it.series || {}) };
+  if (it.series && it.series.mode === "numbers") Object.assign(state.print, { start: 1, count: 5, step: 1 });
+  state.print.cut = (it.print && it.print.cut) || (state.print.cut === "strip" ? "full" : state.print.cut);
+  state.page = 0;
+  setLabel(it.label);
+  renderPrintFields();
+  alertMsg(`Vorlage „${it.name}“ übernommen – Texte im Bereich Inhalt anpassen.`, true);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
 async function loadFonts() {
   try { fontList = (await api("api/fonts")).fonts; } catch { fontList = []; }
 }
@@ -787,7 +931,7 @@ async function loadFonts() {
 (async function init() {
   bind();
   try { meta = await api("api/meta"); } catch { /* Standardwerte */ }
-  await loadFonts();
+  await Promise.all([loadFonts(), loadIcons()]);
   const draft = loadDraft();
   if (draft) setLabel(draft); else renderAll();
   changed();

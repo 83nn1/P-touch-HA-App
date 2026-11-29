@@ -51,7 +51,10 @@
 
   <section class="card" aria-label="Inhalt">
     <div class="card-head">
-      <h2>Inhalt</h2>
+      <div class="head-left">
+        <h2>Inhalt</h2>
+        <button id="btnGallery" class="primary small" title="Fertige Vorlagen ansehen">Vorlagen-Galerie</button>
+      </div>
       <div class="add-row">
         <span class="muted">Hinzufügen:</span>
         <button data-add="text">Text</button>
@@ -60,6 +63,8 @@
         <button data-add="image">Bild</button>
         <button data-add="line">Linie</button>
         <button data-add="spacer">Abstand</button>
+        <button data-add="stack">Tabelle</button>
+        <button data-add="icon">Symbol</button>
       </div>
     </div>
     <div id="blocks" class="blocks"></div>
@@ -133,6 +138,15 @@
     </details>
   </section>
 </main>
+
+<dialog id="gallery" class="gallery" aria-label="Vorlagen-Galerie">
+  <div class="gallery-head">
+    <h2>Vorlagen-Galerie</h2>
+    <button id="galleryClose" class="ghost icon" title="Schließen">✕</button>
+  </div>
+  <p id="galleryInfo" class="muted"></p>
+  <div id="galleryGrid" class="gallery-grid"></div>
+</dialog>
 
 <template id="blockTpl">
   <article class="block">

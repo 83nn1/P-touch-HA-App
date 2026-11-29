@@ -13,6 +13,12 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
 
+# HEIC/HEIF (iPhone-Fotos): optional. --no-deps, damit Pillow aus Alpine bleibt; schlägt die
+# Installation fehl, werden HEIC-Bilder nur im Browser (Safari) umgewandelt.
+RUN pip3 install --no-cache-dir --break-system-packages --no-deps pillow-heif==1.9.0 \
+    && python3 -c "import pillow_heif" \
+    || (pip3 uninstall -y --break-system-packages pillow-heif; echo "pillow-heif nicht verfügbar")
+
 COPY app /app
 COPY run.sh /run.sh
 RUN chmod a+x /run.sh \

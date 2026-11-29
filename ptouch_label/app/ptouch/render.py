@@ -9,6 +9,9 @@ Ein Etikett besteht aus Blöcken, die nebeneinander auf dem Band liegen
   image    Bild (PNG/JPG/GIF/BMP als data:-URL), Schwellwert oder Dithering
   spacer   fester Abstand
   line     senkrechte Trennlinie
+  icon     Symbol (Material Design Icons, Teilmenge in ptouch/icons/)
+  stack    Zeilen übereinander (Tabelle): Text, Barcode, QR-Code oder Symbol je Zeile,
+           mit Linien und invertierten Zeilen, z. B. für Inventaraufkleber
 
 Bildkonvention intern: Modus "L", 0 = Tinte (schwarz), 255 = frei.
 """
@@ -19,10 +22,20 @@ import base64
 import binascii
 import datetime as dt
 import io
+import json
+import os
 import re
 from dataclasses import dataclass, field
 
 from PIL import Image, ImageDraw, ImageOps
+
+try:  # HEIC/HEIF (iPhone-Fotos), optional
+    from pillow_heif import register_heif_opener
+
+    register_heif_opener()
+    HEIF = True
+except Exception:  # noqa: BLE001
+    HEIF = False
 
 from . import fonts
 from . import protocol as P
@@ -345,6 +358,33 @@ _DATA_URL = re.compile(r"^data:image/[\w.+-]+;base64,(.+)$", re.S)
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
 
 
+def open_image_bytes(raw: bytes) -> Image.Image:
+    if len(raw) > MAX_IMAGE_BYTES * 2:
+        raise LabelError("Bild: maximal 12 MB")
+    try:
+        img = Image.open(io.BytesIO(raw))
+        img.load()
+    except Exception:  # noqa: BLE001
+        hint = "" if HEIF else " (HEIC wird auf diesem System nicht unterstützt)"
+        raise LabelError("Bild: Format nicht erkannt" + hint) from None
+    if img.width * img.height > 60_000_000:
+        raise LabelError("Bild: zu groß")
+    return ImageOps.exif_transpose(img)
+
+
+def image_to_data_url(img: Image.Image, max_side: int = 1200) -> str:
+    """Für den Editor: verkleinert, Transparenz auf Weiß, als PNG-data:-URL."""
+    if img.mode in ("RGBA", "LA", "P"):
+        img = img.convert("RGBA")
+        bg = Image.new("RGBA", img.size, (255, 255, 255, 255))
+        img = Image.alpha_composite(bg, img)
+    img = img.convert("RGB")
+    img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
 def decode_image(src: str) -> Image.Image:
     m = _DATA_URL.match(src or "")
     if not m:
@@ -355,14 +395,7 @@ def decode_image(src: str) -> Image.Image:
         raise LabelError("Bild: ungültige Base64-Daten") from None
     if len(raw) > MAX_IMAGE_BYTES:
         raise LabelError("Bild: maximal 6 MB")
-    try:
-        img = Image.open(io.BytesIO(raw))
-        img.load()
-    except Exception:  # noqa: BLE001
-        raise LabelError("Bild: Format nicht erkannt") from None
-    if img.width * img.height > 40_000_000:
-        raise LabelError("Bild: zu groß")
-    return ImageOps.exif_transpose(img)
+    return open_image_bytes(raw)
 
 
 def image_block(b: dict, avail: int, ctx: dict, warnings: list) -> Image.Image:
@@ -402,6 +435,133 @@ def image_block(b: dict, avail: int, ctx: dict, warnings: list) -> Image.Image:
 
 
 # --------------------------------------------------------------------------- #
+# Symbole
+# --------------------------------------------------------------------------- #
+ICON_DIR = os.path.join(os.path.dirname(__file__), "icons")
+ICON_FONT = os.path.join(ICON_DIR, "mdi-subset.ttf")
+_icons: dict | None = None
+
+
+def icons() -> dict:
+    """{name: {"label": "Drucker", "cp": 0xF042A}} aus icons/icons.json."""
+    global _icons
+    if _icons is None:
+        with open(os.path.join(ICON_DIR, "icons.json"), encoding="utf-8") as fh:
+            _icons = json.load(fh)
+    return _icons
+
+
+def icon_image(name: str, height: int) -> Image.Image:
+    info = icons().get(name)
+    if not info:
+        raise LabelError(f"Symbol '{name}' gibt es nicht")
+    from PIL import ImageFont  # noqa: PLC0415
+    size = max(4, height)
+    font = ImageFont.truetype(ICON_FONT, size)
+    glyph = chr(info["cp"])
+    box = font.getbbox(glyph)
+    img = _blank(box[2] - box[0] + 2, box[3] - box[1] + 2)
+    ImageDraw.Draw(img).text((1 - box[0], 1 - box[1]), glyph, font=font, fill=BLACK)
+    bbox = ImageOps.invert(img).getbbox()
+    if bbox:
+        img = img.crop(bbox)
+    if img.height != height:
+        img = img.resize((max(1, round(img.width * height / img.height)), height), Image.Resampling.LANCZOS)
+    return img.point(lambda v: BLACK if v < 128 else WHITE)
+
+
+def icon_block(b: dict, avail: int, ctx: dict, warnings: list) -> Image.Image:
+    name = substitute(str(b.get("icon", "")), ctx["vars"], ctx["now"]).strip()
+    if not name:
+        return None
+    scale = _num(b.get("scale"), 100, 10, 100, "scale")
+    return icon_image(name, max(4, round(avail * scale / 100)))
+
+
+# --------------------------------------------------------------------------- #
+# Tabelle: Zeilen übereinander
+# --------------------------------------------------------------------------- #
+MAX_ROWS = 6
+ROW_KINDS = ("text", "barcode", "qr", "icon")
+
+
+def stack_block(b: dict, avail: int, ctx: dict, warnings: list) -> Image.Image:
+    rows = b.get("rows") or []
+    if not isinstance(rows, list) or not rows:
+        return None
+    if len(rows) > MAX_ROWS:
+        raise LabelError(f"Tabelle: maximal {MAX_ROWS} Zeilen")
+    border = _choice(b.get("border"), ("none", "lines", "grid"), "grid", "border")
+    bw = int(_num(b.get("line_width"), 2, 1, 8, "line_width", int)) if border != "none" else 0
+    n = len(rows)
+    lines_total = bw * (n + 1 if border == "grid" else n - 1)
+    room = avail - lines_total
+    weights = [_num(r.get("weight") if isinstance(r, dict) else None, 1, 0.2, 5, "weight") for r in rows]
+    if room < 6 * n:
+        raise LabelError("Tabelle: zu viele Zeilen für dieses Band")
+    heights = [int(room * w / sum(weights)) for w in weights]
+    heights[-1] += room - sum(heights)
+
+    contents = []
+    for i, (r, h) in enumerate(zip(rows, heights)):
+        if not isinstance(r, dict):
+            raise LabelError(f"Tabelle, Zeile {i + 1}: JSON-Objekt erwartet")
+        kind = _choice(r.get("kind"), ROW_KINDS, "text", "kind")
+        pad = max(1, h // 8) if kind == "text" else 1
+        inner = max(4, h - 2 * pad)
+        if kind == "text":
+            sub = {k: r.get(k) for k in ("text", "font", "bold", "italic", "underline", "size")}
+            sub["align"] = "center"
+            img = text_block(sub, inner, ctx, warnings)
+        elif kind == "barcode":
+            img = barcode_block({"symbology": r.get("symbology") or "code128", "data": r.get("text", ""),
+                                 "module": r.get("module") or 2, "show_text": r.get("show_text", True),
+                                 "quiet": False}, inner, ctx, warnings)
+        elif kind == "qr":
+            img = qr_block({"data": r.get("text", ""), "border": 0}, inner, ctx, warnings)
+        else:
+            img = icon_block({"icon": r.get("text", "")}, inner, ctx, warnings)
+        if img is not None and img.height > h:
+            img = img.crop((0, (img.height - h) // 2, img.width, (img.height - h) // 2 + h))
+        contents.append((r, img))
+
+    pad_x = max(4, avail // 12)
+    width_mm = _num(b.get("width"), 0, 0, 300, "width")
+    content_w = max([img.width for _, img in contents if img is not None] or [1]) + 2 * pad_x
+    width = content_w
+    if width_mm:
+        width = P.mm_to_dots(width_mm)
+        if width < content_w:
+            warnings.append(f"Tabelle: Inhalt ist breiter als {width_mm:g} mm und wird abgeschnitten")
+    out = _blank(width, avail)
+    draw = ImageDraw.Draw(out)
+    y = bw if border == "grid" else 0
+    for i, ((r, img), h) in enumerate(zip(contents, heights)):
+        if r.get("invert"):
+            draw.rectangle([0, y, width - 1, y + h - 1], fill=BLACK)
+        if img is not None:
+            align = _choice(r.get("align"), ("left", "center", "right"), "center", "align")
+            if align == "left":
+                x = pad_x
+            elif align == "right":
+                x = width - pad_x - img.width
+            else:
+                x = (width - img.width) // 2
+            if r.get("invert"):
+                img = ImageOps.invert(img)
+                out.paste(img, (x, y + (h - img.height) // 2), mask=img)
+            else:
+                out.paste(img, (x, y + (h - img.height) // 2))
+        y += h
+        if border != "none" and i < n - 1:
+            draw.rectangle([0, y, width - 1, y + bw - 1], fill=BLACK)
+            y += bw
+    if border == "grid":
+        draw.rectangle([0, 0, width - 1, avail - 1], outline=BLACK, width=bw)
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # Etikett zusammensetzen
 # --------------------------------------------------------------------------- #
 def spacer_block(b, avail, ctx, warnings):
@@ -423,6 +583,8 @@ RENDERERS = {
     "image": image_block,
     "spacer": spacer_block,
     "line": line_block,
+    "icon": icon_block,
+    "stack": stack_block,
 }
 
 
@@ -518,6 +680,33 @@ def render(label: dict, tape_mm: int, variables: dict | None = None,
     if not parts:
         warnings.append("Das Etikett ist leer")
     return result
+
+
+def join_strip(pages: list[Rendered], line: bool = True) -> Rendered:
+    """Mehrere Etiketten zu einem Streifen: dazwischen der Rand und eine gestrichelte Schnittlinie."""
+    if len(pages) == 1:
+        return pages[0]
+    first = pages[0]
+    gap = P.mm_to_dots(first.margin_mm)
+    height = first.image.height
+    total = sum(p.image.width for p in pages) + (len(pages) - 1) * (2 * gap + 1)
+    if P.dots_to_mm(total) > MAX_LENGTH_MM * 3:
+        raise LabelError("Streifen ist zu lang (max. 3 m)")
+    strip = _blank(total, height)
+    draw = ImageDraw.Draw(strip)
+    x = 0
+    for i, p in enumerate(pages):
+        strip.paste(p.image.convert("L"), (x, 0))
+        x += p.image.width
+        if i < len(pages) - 1:
+            x += gap
+            if line:
+                for y in range(0, height, 6):  # gestrichelt: 3 Punkte Strich, 3 Punkte frei
+                    draw.line([x, y, x, min(height - 1, y + 2)], fill=BLACK)
+            x += 1 + gap
+    warnings = list(dict.fromkeys(w for p in pages for w in p.warnings))
+    return Rendered(image=strip.convert("1"), tape_mm=first.tape_mm, margin_mm=first.margin_mm,
+                    warnings=warnings)
 
 
 def preview_png(rendered: Rendered, mirror: bool = False) -> bytes:

@@ -124,7 +124,8 @@ class UsbPrinter:
             finally:
                 self._close(dev)
 
-    def print_job(self, job: bytes, pages: int, expected_tape: int | None = None) -> dict:
+    def print_job(self, job: bytes, pages: int, expected_tape: int | None = None,
+                  length_mm: float = 0) -> dict:
         with self.lock:
             dev = self._open()
             try:
@@ -144,7 +145,8 @@ class UsbPrinter:
                 else:
                     self._write(dev, job)
                 done = 0
-                deadline = time.monotonic() + 30 + 15 * pages
+                # ca. 20 mm/s plus Reserve; lange Streifen brauchen entsprechend länger
+                deadline = time.monotonic() + 30 + 15 * pages + length_mm / 20
                 while done < pages and time.monotonic() < deadline:
                     st = self._read_status(dev, 2.0)
                     if st is None:
@@ -177,7 +179,8 @@ class DryRunPrinter:
         result.update(model="Trockenlauf (kein Drucker)", usb_id="-", dry_run=True)
         return result
 
-    def print_job(self, job: bytes, pages: int, expected_tape: int | None = None) -> dict:
+    def print_job(self, job: bytes, pages: int, expected_tape: int | None = None,
+                  length_mm: float = 0) -> dict:
         with self.lock:
             if not self.powered:
                 raise PrinterNotFound("Kein P-touch gefunden (Trockenlauf: ausgeschaltet)")
