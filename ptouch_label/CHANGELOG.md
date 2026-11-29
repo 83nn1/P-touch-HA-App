@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0
+- **Vorlagen-Galerie** (Knopf im Bereich *Inhalt*): 12 fertige Vorlagen, z. B. Fächer-Streifen,
+  Inventaraufkleber mit Barcode, Eigentum mit QR-Code, Tabellen mit schwarzem Kopf, Parkaufkleber,
+  Gefrierschrank, Sicherungskasten. Die Vorschau zeigt sie auf dem eingelegten Band, Antippen übernimmt
+  Etikett, Serie und Schnitt
+- **Streifen mit Schnittlinien:** Schnitt „Ein Streifen mit Schnittlinien“ druckt alle Etiketten einer
+  Serie am Stück, dazwischen eine gestrichelte Linie zum Abschneiden, und schneidet nur am Ende.
+  Jedes Fach ist nur so lang wie sein Text (kein Mindestlänge-Vorschub je Etikett)
+- **Block „Tabelle“:** bis zu 6 Zeilen übereinander, je Zeile Text, Barcode, QR-Code oder Symbol,
+  Höhe, Ausrichtung, fett und weiß auf schwarz; Linien als Tabelle, nur zwischen den Zeilen oder keine
+- **Block „Symbol“:** 82 Symbole (Drucker, Steckdose, Sicherung, Schneeflocke, Medikament …) aus
+  Material Design Icons
+- **HEIC-Bilder** (iPhone) auch am PC: kann der Browser ein Bild nicht lesen, wandelt das Add-on es um
+- API: `cut: "strip"`, `GET /api/gallery`, `GET /api/icons`, `POST /api/image`
+
 ## 0.5.0
 - **Serienetiketten** in einem eigenen Bereich, auch am Handy gut bedienbar:
   - *Liste*: eine Zeile pro Etikett eintippen oder CSV/TXT laden. Die Zeile landet bei `{wert}` im Inhalt,

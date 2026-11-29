@@ -381,3 +381,55 @@ def test_series_value_with_line_break_renders_two_lines():
     # zwei Zeilen → kleinere Schrift, aber beide passen aufs Band
     assert two.image.height <= P.printable_dots(12)
     assert not two.warnings and one.image.width != two.image.width
+
+
+def test_stack_block_rows_and_kinds():
+    label = {"blocks": [{"type": "stack", "border": "grid", "rows": [
+        {"text": "Drucker", "bold": True, "invert": True},
+        {"kind": "barcode", "text": "K-{n:03d}", "weight": 2},
+        {"kind": "icon", "text": "printer"},
+        {"kind": "qr", "text": "x"}]}]}
+    r = R.render(label, 24, {"n": 7})
+    assert r.image.height == P.printable_dots(24) and r.image.width > 20
+    with pytest.raises(R.LabelError):
+        R.render({"blocks": [{"type": "stack", "rows": [{"text": "x"}] * 7}]}, 24)
+    with pytest.raises(R.LabelError):
+        R.render({"blocks": [{"type": "stack", "rows": [{"text": "x"}] * 6}]}, 4)
+
+
+def test_icon_block():
+    r = R.render({"blocks": [{"type": "icon", "icon": "snowflake"}]}, 12)
+    assert r.image.width > 10
+    with pytest.raises(R.LabelError):
+        R.render({"blocks": [{"type": "icon", "icon": "gibtsnicht"}]}, 12)
+
+
+def test_strip_joins_pages(client):
+    c, server = client
+    label = {"blocks": [{"type": "text", "text": "{wert}"}]}
+    rows = [{"wert": "Salben"}, {"wert": "Grippe"}, {"wert": "Magen"}]
+    single = c.post("/api/preview", json={"label": label, "series": rows[:1]}).json
+    r = c.post("/api/preview", json={"label": label, "series": rows, "cut": "strip"}).json
+    assert r["strip"] and r["count"] == 3 and r["width"] > 2 * single["width"]
+    r = c.post("/api/print", json={"label": label, "series": rows, "cut": "strip"})
+    assert r.status_code == 200 and r.json["printed"] == 3
+    assert len(P.decode_job(server.printer.last_job)["pages"]) == 1
+
+
+def test_gallery_and_icons(client):
+    c, _ = client
+    items = c.get("/api/gallery?tape=24").json["items"]
+    assert len(items) >= 10 and all(i["preview"] for i in items)
+    icons = c.get("/api/icons").json["icons"]
+    assert any(i["id"] == "printer" for i in icons)
+    assert c.get("/api/icons/printer.png").status_code == 200
+
+
+def test_image_upload_heic(client, tmp_path):
+    pytest.importorskip("pillow_heif")
+    c, _ = client
+    path = tmp_path / "x.heic"
+    Image.new("RGB", (40, 20), "black").save(path)
+    with open(path, "rb") as fh:
+        r = c.post("/api/image", data={"file": (fh, "x.heic")}, content_type="multipart/form-data")
+    assert r.status_code == 200 and r.json["src"].startswith("data:image/png;base64,")

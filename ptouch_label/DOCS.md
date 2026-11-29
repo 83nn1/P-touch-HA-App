@@ -18,13 +18,19 @@ dieselbe Technik nutzen PT-P750W, PT-E500/E550W, PT-H500 und PT-P710BT).
     unterstrichen, durchgestrichen, Drehung, invertiert
   - *Barcode*: Code 128, Code 39, EAN-13/8, UPC-A, ITF, ISBN-13, GS1-128
   - *QR-Code*: Text, URL, WLAN-Zugang (`WIFI:T:WPA;S:Netz;P:Passwort;;`)
-  - *Bild*: Logo oder Symbol (PNG/JPG), Schwellwert oder Dithering für Fotos
+  - *Bild*: Logo oder Foto (PNG, JPEG, HEIC vom iPhone …), Schwellwert oder Dithering für Fotos
+  - *Tabelle*: bis zu 6 Zeilen übereinander (Text, Barcode, QR-Code oder Symbol), mit Linien und
+    weiß-auf-schwarz-Zeilen, z. B. für Inventaraufkleber
+  - *Symbol*: Drucker, Steckdose, Sicherung, Schneeflocke, Medikament … (Material Design Icons)
   - *Linie*, *Abstand*
+- **Vorlagen-Galerie:** fertige Vorlagen, Vorschau auf dem eingelegten Band, Antippen übernimmt sie.
 - **Platzhalter:** `{date}`, `{time}`, `{datetime}`, `{date:%Y-%m-%d}`, `{n}` / `{n:03d}`
   (Nummerierung) und eigene Variablen wie `{inhalt}` für Automationen.
 - **Serienetiketten:** *Liste* (eine Zeile pro Etikett, oder CSV/TXT laden; die Zeile ersetzt `{wert}`
   bzw. den ersten Text, `|` trennt Zeilen; mit Kopfzeile werden Spalten zu Platzhaltern wie `{name}`) oder
   *Nummern* (`{n}`, sonst an den ersten Text angehängt). In der Vorschau mit ‹ › blättern.
+- **Streifen:** Schnitt „Ein Streifen mit Schnittlinien“ druckt alle Etiketten einer Serie am Stück mit
+  gestrichelten Linien zum Abschneiden, z. B. Fach-Beschriftungen.
 - **Drucken:** Anzahl, Schneiden (nach jedem Etikett, Kettendruck spart Band beim
   nächsten Druck, Halbschnitt, nicht schneiden), Spiegeln. Strg+Enter druckt.
 - **Vorlagen:** Speichern/Laden/Löschen oben im Bereich *Etikett*.

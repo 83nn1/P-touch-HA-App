@@ -9,6 +9,9 @@ Endpunkte (alle JSON):
   GET    /api/status                Drucker, Band (Breite, Farbe), Fehler
   GET    /api/meta                  Bandbreiten, Barcodetypen, Schnittmodi
   GET    /api/fonts                 Schriftfamilien
+  GET    /api/icons                 Symbole für Block "icon" und Tabellenzeilen
+  GET    /api/gallery?tape=12       fertige Vorlagen mit Vorschau
+  POST   /api/image                 Bild (auch HEIC) -> PNG-data:-URL (multipart, Feld "file")
   POST   /api/fonts                 Schrift hochladen (multipart, Feld "file")
   POST   /api/preview               Vorschau rendern
   POST   /api/print                 Drucken
@@ -53,6 +56,7 @@ from flask import Flask, jsonify, request, send_from_directory
 from PIL import ImageFont
 
 from ptouch import fonts
+from ptouch import gallery
 from ptouch import protocol as P
 from ptouch import render as R
 from ptouch.power import PowerManager, ha_service_caller, ha_state_getter
@@ -73,6 +77,8 @@ KEEP_AWAKE = int(os.environ.get("KEEP_AWAKE", "0") or 0)          # Minuten
 DEFAULT_TAPE = 12
 MAX_PAGES = 100
 STATUS_TTL = 20
+# "strip": alle Etiketten als ein Streifen mit gestrichelten Schnittlinien, ein Schnitt am Ende
+CUT_MODES = (*P.CUT_MODES, "strip")
 
 ALLOWED_NET = ipaddress.ip_network("172.30.32.0/23")  # Ingress-Proxy + HA Core
 
@@ -239,8 +245,8 @@ def parse_request() -> dict:
         series = [{str(k): ("" if v is None else v) for k, v in r.items()} for r in series]
     page = as_int("page", 0, 0, MAX_PAGES * MAX_PAGES)
     cut = body.get("cut") or label.get("cut") or "full"
-    if cut not in P.CUT_MODES:
-        raise RequestError(f"'cut' muss einer von {', '.join(P.CUT_MODES)} sein")
+    if cut not in CUT_MODES:
+        raise RequestError(f"'cut' muss einer von {', '.join(CUT_MODES)} sein")
     return {"label": label, "variables": variables, "copies": copies, "numbering": numbering,
             "series": series, "page": page,
             "cut": cut, "mirror": bool(body.get("mirror", label.get("mirror", False))),
@@ -307,9 +313,53 @@ def meta():
         tapes=[{"mm": mm, "label": "3,5 mm" if mm == 4 else f"{mm} mm", "dots": g[1]}
                for mm, g in sorted(P.TAPE_GEOMETRY.items())],
         barcodes=[{"id": k, "name": v} for k, v in R.BARCODES.items()],
-        cut_modes=list(P.CUT_MODES), dpi=P.DPI, dry_run=DRY_RUN,
+        cut_modes=list(CUT_MODES), dpi=P.DPI, dry_run=DRY_RUN,
         min_length_mm=round(P.dots_to_mm(P.MIN_LENGTH_DOTS), 1),
     )
+
+
+@app.post("/api/image")
+def convert_image():
+    """Bild (auch HEIC vom iPhone) in PNG umwandeln, wenn der Browser es nicht selbst kann."""
+    f = request.files.get("file")
+    if not f:
+        raise RequestError("Keine Datei")
+    img = R.open_image_bytes(f.read())
+    return jsonify(ok=True, src=R.image_to_data_url(img))
+
+
+@app.get("/api/icons")
+def list_icons():
+    return jsonify(icons=[{"id": k, "label": v["label"]} for k, v in
+                          sorted(R.icons().items(), key=lambda kv: kv[1]["label"].lower())])
+
+
+@app.get("/api/icons/<name>.png")
+def icon_png(name):
+    import io  # noqa: PLC0415
+    img = R.icon_image(name, 48)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue(), 200, {"Content-Type": "image/png", "Cache-Control": "max-age=86400"}
+
+
+@app.get("/api/gallery")
+def gallery_list():
+    """Fertige Vorlagen mit Vorschau für die eingelegte (oder angegebene) Bandbreite."""
+    try:
+        tape, _ = resolve_tape(request.args.get("tape") or "auto", for_print=False)
+    except RequestError:
+        tape = DEFAULT_TAPE
+    out = []
+    for item in gallery.items():
+        entry = {k: item.get(k) for k in ("id", "name", "description", "tape", "label", "series", "print")}
+        try:
+            rendered = R.render(item["label"], tape, gallery.sample_variables(item))
+            entry["preview"] = "data:image/png;base64," + base64.b64encode(R.preview_png(rendered)).decode()
+        except R.LabelError as err:
+            entry["preview"], entry["error"] = None, str(err)
+        out.append(entry)
+    return jsonify(tape_mm=tape, items=out)
 
 
 @app.get("/api/fonts")
@@ -336,19 +386,29 @@ def upload_font():
     return jsonify(ok=True, family=family, style=style)
 
 
+def render_job(job: dict, tape: int, pages: list[dict]) -> list[R.Rendered]:
+    out = [R.render(job["label"], tape, v) for v in pages]
+    if job["cut"] == "strip":
+        out = [R.join_strip(out)]
+    return out
+
+
 @app.post("/api/preview")
 def preview():
     job = parse_request()
     tape, detected = resolve_tape(job["tape"], for_print=False)
     pages = page_variables(job)
-    page = min(job["page"], len(pages) - 1)
-    rendered = R.render(job["label"], tape, pages[page])
+    if job["cut"] == "strip":
+        rendered, page = render_job(job, tape, pages)[0], 0
+    else:
+        page = min(job["page"], len(pages) - 1)
+        rendered = R.render(job["label"], tape, pages[page])
     png = R.preview_png(rendered, job["mirror"])
     return jsonify(
         ok=True, image="data:image/png;base64," + base64.b64encode(png).decode(),
         width=rendered.image.width, height=rendered.image.height, tape_mm=tape,
         tape_detected=detected, margin_mm=rendered.margin_mm, length_mm=rendered.length_mm,
-        warnings=rendered.warnings, count=len(pages), page=page,
+        warnings=rendered.warnings, count=len(pages), page=page, strip=job["cut"] == "strip",
     )
 
 
@@ -359,17 +419,14 @@ def print_label():
         power.ensure_on()
     tape, _ = resolve_tape(job["tape"], for_print=True)
     pages = page_variables(job)
-    columns, warnings = [], []
-    margin_mm = 2.0
-    for v in pages:
-        rendered = R.render(job["label"], tape, v)
-        margin_mm = rendered.margin_mm
-        warnings = rendered.warnings
-        columns.append(P.image_to_columns(rendered.image, tape))
-    data = P.build_job(columns, P.JobOptions(tape_mm=tape, cut=job["cut"], margin_mm=margin_mm,
-                                             mirror=job["mirror"]))
+    rendered = render_job(job, tape, pages)
+    columns = [P.image_to_columns(r.image, tape) for r in rendered]
+    data = P.build_job(columns, P.JobOptions(tape_mm=tape, cut="full" if job["cut"] == "strip" else job["cut"],
+                                             margin_mm=rendered[0].margin_mm, mirror=job["mirror"]))
     log.debug("Auftrag: %d Etiketten, %d Bytes", len(pages), len(data))
-    result = printer.print_job(data, len(pages), expected_tape=tape)
+    result = printer.print_job(data, len(rendered), expected_tape=tape,
+                               length_mm=sum(r.length_mm for r in rendered))
+    result["printed"] = len(pages)
     with _status_lock:
         _status_cache["time"] = 0
     power.touch()
@@ -378,8 +435,9 @@ def print_label():
         "template": job["template"], "variables": job["variables"], "count": len(pages),
         "tape_mm": tape, "summary": summarize(job["label"]),
     })
-    log.info("Gedruckt: %d Etikett(en) auf %d mm", len(pages), tape)
-    return jsonify(ok=True, warnings=warnings, **result)
+    log.info("Gedruckt: %d Etikett(en) auf %d mm%s", len(pages), tape,
+             " als Streifen" if job["cut"] == "strip" else "")
+    return jsonify(ok=True, warnings=rendered[-1].warnings, **result)
 
 
 def summarize(label: dict) -> str:
@@ -392,6 +450,10 @@ def summarize(label: dict) -> str:
             parts.append(f"[{b['type']}: {b.get('data', '')}]")
         elif b.get("type") == "image":
             parts.append("[Bild]")
+        elif b.get("type") == "icon":
+            parts.append(f"[{b.get('icon', '')}]")
+        elif b.get("type") == "stack":
+            parts.append(" / ".join(str(r.get("text", "")) for r in b.get("rows", []) if isinstance(r, dict)))
     return " · ".join(p for p in parts if p)[:200]
 
 
