@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0
+- **Neue Oberfläche** mit vier Bereichen: *Gestalten*, *Vorlagen*, *Verlauf* und *Drucker*. Am Handy liegen sie
+  als Leiste unten, am PC oben
+- **Vorschau auf einer Schneidematte** mit Lineal in echten Millimetern; Zoom über − / + (Mitte = automatisch)
+- **Drucken immer sichtbar:** am PC rechts neben dem Inhalt, am Handy als feste Leiste unten. Der Knopf sagt,
+  wie viele Etiketten herauskommen
+- **Textformat als Leiste** (fett, kursiv, unterstrichen, durchgestrichen, invertiert, Ausrichtung);
+  seltene Einstellungen stehen unter „Weitere Optionen“
+- **Vorlagen:** eigene und fertige Vorlagen auf einer Seite, beide mit Vorschaubild. Der Name der geladenen
+  Vorlage steht über dem Etikett
+- **Verlauf** mit Vorschaubild je Druck
+- Meldungen erscheinen unten im Bild, Fehler bleiben bis zum Schließen stehen
+- API, Vorlagen, Verlauf und gespeicherte Entwürfe bleiben unverändert gültig
+
 ## 0.6.5
 - Seitenleisten-Eintrag „Etiketten“ auch für Benutzer ohne Admin-Rechte (`panel_admin: false`)
 

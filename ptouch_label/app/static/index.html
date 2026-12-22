@@ -2,153 +2,222 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>P-touch Etiketten</title>
 <link rel="stylesheet" href="static/app.css">
 </head>
 <body>
+<!-- Symbole der Oberfläche (24er-Raster, Strichfarbe = Textfarbe) -->
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M3 5v6.2a2 2 0 0 0 .6 1.4l7.8 7.8a2 2 0 0 0 2.8 0l6.2-6.2a2 2 0 0 0 0-2.8l-7.8-7.8A2 2 0 0 0 11.2 3H5a2 2 0 0 0-2 2Z"/><circle cx="7.8" cy="7.8" r="1.2"/></symbol>
+  <symbol id="i-templates" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="8" height="6" rx="1.5"/><rect x="15" y="14" width="6" height="6" rx="1.5"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.7-6.2L3.5 8.3M3.5 4v4.3h4.3M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24"><path d="M7 8V3.5h10V8M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v6.5H7z"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7V4.5h14V7M12 4.5v15M9 19.5h6"/></symbol>
+  <symbol id="i-barcode" viewBox="0 0 24 24"><path d="M4 5v14M7.5 5v14M10 5v14M14 5v14M17 5v14M20 5v14"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.5v2.5M20 14v2M14 20h2M19.5 20h.5M18 18h2"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="9.5" r="1.5"/><path d="m4 17 4.5-4.5 3 3 3.5-3.5 5 5"/></symbol>
+  <symbol id="i-line" viewBox="0 0 24 24"><path d="M12 4v16"/></symbol>
+  <symbol id="i-spacer" viewBox="0 0 24 24"><path d="M4 5v14M20 5v14M8 12h8M10 9.5 7.5 12l2.5 2.5M14 9.5l2.5 2.5-2.5 2.5"/></symbol>
+  <symbol id="i-stack" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17"/></symbol>
+  <symbol id="i-icon" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M5 15.5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h9A1.5 1.5 0 0 1 15.5 5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6.5h16M9 6.5v-3h6v3M6 6.5l1 14h10l1-14M10 11v5.5M14 11v5.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M6.5 3.5h11v17L12 16.5l-5.5 4z"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24"><path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zM13.5 3.5V9H19M12 12v5M9.5 14.5h5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8L20 8.5M20 4v4.5h-4.5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.5V4M7.5 8 12 3.5 16.5 8M4 15v3.5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V15"/></symbol>
+  <symbol id="i-align-left" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></symbol>
+  <symbol id="i-align-center" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M5.5 18h13"/></symbol>
+  <symbol id="i-align-right" viewBox="0 0 24 24"><path d="M4 6h16M10 12h10M7 18h13"/></symbol>
+</svg>
+
 <header class="top">
   <div class="brand">
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M5.5 7A1.5 1.5 0 0 1 4 5.5A1.5 1.5 0 0 1 5.5 4A1.5 1.5 0 0 1 7 5.5A1.5 1.5 0 0 1 5.5 7m15.91 4.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.11 0-2 .89-2 2v7c0 .55.22 1.05.59 1.41l8.99 9c.37.36.87.59 1.42.59c.55 0 1.05-.23 1.41-.59l7-7c.37-.36.59-.86.59-1.41c0-.56-.23-1.06-.59-1.42"/></svg>
-    <span>P-touch Etiketten</span>
+    <span class="brand-mark"><svg class="i"><use href="#i-edit"/></svg></span>
+    <span class="brand-name">Etiketten</span>
   </div>
-  <div class="top-right">
-  <div id="tapeChip" class="tape-chip none" title="Eingelegtes Band">
-    <span class="tape-swatch" id="tapeSwatch">Abc</span>
-    <span class="tape-text"><strong id="tapeWidth">–</strong><small id="tapeColor">kein Band erkannt</small></span>
-  </div>
-  <button id="powerToggle" class="power" hidden role="switch" aria-checked="false" title="Steckdose des Druckers schalten">
-    <span class="track"><span class="knob"></span></span><span id="powerText">Strom</span>
-  </button>
-  <button id="btnPower" class="primary small" hidden title="Drucker über die Steckdose neu starten">Drucker starten</button>
-  <button id="statusPill" class="pill" title="Druckerstatus aktualisieren">
-    <span class="dot"></span><span id="statusText">Suche Drucker …</span>
-  </button>
+  <nav class="tabs" aria-label="Bereiche">
+    <button data-view="edit" aria-current="page"><svg class="i"><use href="#i-edit"/></svg><span>Gestalten</span></button>
+    <button data-view="templates"><svg class="i"><use href="#i-templates"/></svg><span>Vorlagen</span></button>
+    <button data-view="history"><svg class="i"><use href="#i-history"/></svg><span>Verlauf</span></button>
+    <button data-view="printer"><svg class="i"><use href="#i-printer"/></svg><span>Drucker</span></button>
+  </nav>
+  <div class="device">
+    <button id="btnPower" class="btn primary small" hidden title="Drucker über die Steckdose neu starten">Drucker starten</button>
+    <button id="powerToggle" class="power" hidden role="switch" aria-checked="false" title="Steckdose des Druckers schalten">
+      <span id="powerText">Strom</span><span class="track"><span class="knob"></span></span>
+    </button>
+    <button id="statusPill" class="status" title="Druckerstatus aktualisieren">
+      <span class="tape-swatch" id="tapeSwatch">Abc</span>
+      <span class="status-text"><strong id="tapeWidth">–</strong><small><span class="dot"></span><span id="statusText">Suche Drucker …</span></small></span>
+    </button>
   </div>
 </header>
 
-<main class="layout">
-  <section class="preview-card card" aria-label="Vorschau">
-    <div class="preview-head">
-      <h2>Vorschau</h2>
-      <div class="pager" id="pager" hidden>
-        <button class="ghost icon" id="pagePrev" title="Vorheriges Etikett">‹</button>
-        <span id="pageInfo"></span>
-        <button class="ghost icon" id="pageNext" title="Nächstes Etikett">›</button>
+<main id="main">
+  <!-- Gestalten -->
+  <section class="view" id="view-edit" aria-label="Gestalten">
+    <div class="view-head">
+      <h1 id="docName">Neues Etikett</h1>
+      <div class="view-actions">
+        <button id="btnNew" class="btn" title="Neues leeres Etikett"><svg class="i"><use href="#i-new"/></svg><span>Neu</span></button>
+        <button id="tplSave" class="btn" title="Als Vorlage speichern"><svg class="i"><use href="#i-save"/></svg><span>Speichern</span></button>
       </div>
-      <div class="preview-info" id="previewInfo"></div>
     </div>
-    <div class="preview-stage" id="previewStage">
-      <canvas id="previewCanvas" aria-label="Etikett-Vorschau"></canvas>
-      <div class="preview-empty" id="previewEmpty">Noch keine Vorschau</div>
-    </div>
-    <div class="warnings" id="warnings"></div>
-    <div class="zoom">
-      <label>Zoom <input type="range" id="zoom" min="0" max="6" step="0.5" value="0"> <span id="zoomVal">auto</span></label>
-      <label class="check"><input type="checkbox" id="realColors" checked> Bandfarbe</label>
-    </div>
-  </section>
 
-  <section class="card" aria-label="Inhalt">
-    <div class="card-head">
-      <div class="head-left">
+    <section class="preview" aria-label="Vorschau">
+      <div class="preview-stage" id="previewStage">
+        <div class="tape-wrap" id="tapeWrap">
+          <canvas id="previewCanvas" aria-label="Etikett-Vorschau"></canvas>
+          <div class="ruler" id="ruler" aria-hidden="true"></div>
+        </div>
+        <div class="preview-empty" id="previewEmpty">Noch keine Vorschau</div>
+      </div>
+      <div class="preview-bar">
+        <span class="preview-info" id="previewInfo"></span>
+        <div class="pager" id="pager" hidden>
+          <button class="icon-btn" id="pagePrev" title="Vorheriges Etikett"><svg class="i"><use href="#i-prev"/></svg></button>
+          <span id="pageInfo"></span>
+          <button class="icon-btn" id="pageNext" title="Nächstes Etikett"><svg class="i"><use href="#i-next"/></svg></button>
+        </div>
+        <div class="zoom">
+          <button class="icon-btn" id="zoomOut" title="Verkleinern"><svg class="i"><use href="#i-minus"/></svg></button>
+          <button class="zoom-val" id="zoomVal" title="Zoom automatisch anpassen">Auto</button>
+          <button class="icon-btn" id="zoomIn" title="Vergrößern"><svg class="i"><use href="#i-plus"/></svg></button>
+        </div>
+        <label class="switch"><input type="checkbox" id="realColors" checked><span>Bandfarbe</span></label>
+      </div>
+      <div class="warnings" id="warnings"></div>
+    </section>
+
+    <section class="panel content" aria-label="Inhalt">
+      <div class="panel-head">
         <h2>Inhalt</h2>
-        <button id="btnGallery" class="primary small" title="Fertige Vorlagen ansehen">Vorlagen-Galerie</button>
+        <div class="seg" id="seriesMode" role="radiogroup" aria-label="Wie viele Etiketten">
+          <button data-mode="off" role="radio">Ein Etikett</button>
+          <button data-mode="list" role="radio">Jede Zeile eins</button>
+          <button data-mode="numbers" role="radio">Nummern</button>
+        </div>
       </div>
+      <div id="seriesNumbers" class="grid" hidden></div>
+      <div class="series-note">
+        <p class="hint" id="seriesHint"></p>
+        <label class="btn small" id="seriesFileBtn" hidden><svg class="i"><use href="#i-upload"/></svg><span>CSV/TXT laden</span><input type="file" id="seriesFile" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></label>
+      </div>
+      <div id="blocks" class="blocks"></div>
+      <h3 class="add-title">Element hinzufügen</h3>
       <div class="add-row">
-        <span class="muted">Hinzufügen:</span>
-        <button data-add="text">Text</button>
-        <button data-add="barcode">Barcode</button>
-        <button data-add="qr">QR-Code</button>
-        <button data-add="image">Bild</button>
-        <button data-add="line">Linie</button>
-        <button data-add="spacer">Abstand</button>
-        <button data-add="stack">Tabelle</button>
-        <button data-add="icon">Symbol</button>
+        <button data-add="text"><svg class="i"><use href="#i-text"/></svg><span>Text</span></button>
+        <button data-add="barcode"><svg class="i"><use href="#i-barcode"/></svg><span>Barcode</span></button>
+        <button data-add="qr"><svg class="i"><use href="#i-qr"/></svg><span>QR-Code</span></button>
+        <button data-add="image"><svg class="i"><use href="#i-image"/></svg><span>Bild</span></button>
+        <button data-add="icon"><svg class="i"><use href="#i-icon"/></svg><span>Symbol</span></button>
+        <button data-add="stack"><svg class="i"><use href="#i-stack"/></svg><span>Tabelle</span></button>
+        <button data-add="line"><svg class="i"><use href="#i-line"/></svg><span>Linie</span></button>
+        <button data-add="spacer"><svg class="i"><use href="#i-spacer"/></svg><span>Abstand</span></button>
       </div>
-    </div>
-    <div class="series-bar">
-      <span class="muted">Etiketten:</span>
-      <div class="seg" id="seriesMode" role="radiogroup" aria-label="Wie viele Etiketten">
-        <button data-mode="off" role="radio">Ein Etikett</button>
-        <button data-mode="list" role="radio">Jede Zeile eins</button>
-        <button data-mode="numbers" role="radio">Nummern</button>
-      </div>
-      <label class="button-like" id="seriesFileBtn" hidden>Liste laden (CSV/TXT)<input type="file" id="seriesFile" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></label>
-    </div>
-    <div id="seriesNumbers" class="grid" hidden></div>
-    <p class="hint series-hint" id="seriesHint"></p>
-    <div id="blocks" class="blocks"></div>
-    <div class="print-part">
-    <h2 class="print-head">Drucken</h2>
-    <div class="grid" id="printFields"></div>
-    <div class="actions">
-      <button id="btnPrint" class="primary">Drucken</button>
-      <span class="muted">Strg+Enter</span>
-    </div>
-    <div id="printMsg" class="msg"></div>
-    </div>
+    </section>
+
+    <aside class="side">
+      <section class="panel" aria-label="Drucken">
+        <div class="panel-head"><h2>Drucken</h2></div>
+        <div class="grid" id="printFields"></div>
+        <div class="print-go">
+          <div class="copies"><span id="copiesLabel">Anzahl</span>
+          <div class="stepper" role="group" aria-label="Anzahl">
+            <button type="button" class="icon-btn" id="copiesMinus" title="Weniger"><svg class="i"><use href="#i-minus"/></svg></button>
+            <input type="number" id="copies" min="1" max="100" inputmode="numeric" aria-label="Anzahl">
+            <button type="button" class="icon-btn" id="copiesPlus" title="Mehr"><svg class="i"><use href="#i-plus"/></svg></button>
+          </div></div>
+          <button id="btnPrint" class="btn primary" title="Strg+Enter"><svg class="i"><use href="#i-printer"/></svg><span id="btnPrintText">Drucken</span></button>
+        </div>
+      </section>
+      <section class="panel" aria-label="Etikett">
+        <details id="labelDetails" open>
+          <summary><h2>Etikett</h2><svg class="i chev"><use href="#i-chevron"/></svg></summary>
+          <div class="grid" id="labelFields"></div>
+        </details>
+      </section>
+    </aside>
   </section>
 
-  <section class="card" aria-label="Etikett">
-    <details id="labelDetails" open>
-    <summary><h2>Etikett</h2></summary>
-    <div class="card-head">
-      <div class="tpl-row">
-        <select id="tplSelect" aria-label="Vorlage"><option value="">– Vorlage laden –</option></select>
-        <button id="tplSave" title="Als Vorlage speichern">Speichern</button>
-        <button id="tplDelete" title="Vorlage löschen" class="ghost">Löschen</button>
-        <button id="btnNew" class="ghost" title="Neues leeres Etikett">Neu</button>
-      </div>
+  <!-- Vorlagen -->
+  <section class="view" id="view-templates" aria-label="Vorlagen" hidden>
+    <div class="view-head"><h1>Vorlagen</h1></div>
+    <h2 class="section-title">Meine Vorlagen</h2>
+    <div id="tplGrid" class="cards"></div>
+    <h2 class="section-title">Fertige Vorlagen</h2>
+    <p id="galleryInfo" class="hint"></p>
+    <div id="galleryGrid" class="cards"></div>
+  </section>
+
+  <!-- Verlauf -->
+  <section class="view narrow" id="view-history" aria-label="Verlauf" hidden>
+    <div class="view-head">
+      <h1>Verlauf</h1>
+      <div class="view-actions"><button id="historyClear" class="btn danger" hidden><svg class="i"><use href="#i-trash"/></svg><span>Verlauf leeren</span></button></div>
     </div>
-    <div class="grid" id="labelFields"></div>
-    </details>
+    <ul id="history" class="history"></ul>
   </section>
 
-
-  <section class="card" aria-label="Verlauf">
-    <details>
-      <summary><h2>Verlauf</h2></summary>
-      <ul id="history" class="history"></ul>
-      <div class="history-actions"><button id="historyClear" class="ghost danger" hidden>Verlauf leeren</button></div>
-    </details>
-  </section>
-
-  <section class="card" aria-label="Einstellungen">
-    <details>
-      <summary><h2>Drucker &amp; Schriften</h2></summary>
-      <dl id="printerInfo" class="kv"></dl>
-      <div class="font-upload">
-        <label>Eigene Schrift hochladen (.ttf/.otf)
-          <input type="file" id="fontFile" accept=".ttf,.otf"></label>
-        <div id="fontMsg" class="msg"></div>
-      </div>
-    </details>
+  <!-- Drucker -->
+  <section class="view narrow" id="view-printer" aria-label="Drucker" hidden>
+    <div class="view-head">
+      <h1>Drucker</h1>
+      <div class="view-actions"><button id="statusRefresh" class="btn"><svg class="i"><use href="#i-refresh"/></svg><span>Aktualisieren</span></button></div>
+    </div>
+    <section class="panel"><dl id="printerInfo" class="kv"></dl></section>
+    <section class="panel">
+      <div class="panel-head"><h2>Eigene Schriften</h2></div>
+      <p class="hint">Eine .ttf- oder .otf-Datei hochladen, danach steht sie in jedem Textelement zur Auswahl.</p>
+      <label class="btn"><svg class="i"><use href="#i-upload"/></svg><span>Schrift hochladen</span><input type="file" id="fontFile" accept=".ttf,.otf" hidden></label>
+    </section>
   </section>
 </main>
 
-<dialog id="gallery" class="gallery" aria-label="Vorlagen-Galerie">
-  <div class="gallery-head">
-    <h2>Vorlagen-Galerie</h2>
-    <button id="galleryClose" class="ghost icon" title="Schließen">✕</button>
-  </div>
-  <p id="galleryInfo" class="muted"></p>
-  <div id="galleryGrid" class="gallery-grid"></div>
+<div id="toast" class="toast" role="status" hidden>
+  <span id="toastText"></span>
+  <button class="icon-btn" id="toastClose" title="Schließen"><svg class="i"><use href="#i-close"/></svg></button>
+</div>
+
+<dialog id="ask" class="ask" aria-labelledby="askTitle">
+  <form method="dialog">
+    <h2 id="askTitle"></h2>
+    <p id="askText" class="hint"></p>
+    <input type="text" id="askInput" maxlength="80" autocomplete="off" aria-labelledby="askTitle">
+    <div class="ask-actions">
+      <button type="button" class="btn" id="askCancel">Abbrechen</button>
+      <button type="submit" class="btn primary" id="askOk" value="ok">OK</button>
+    </div>
+  </form>
 </dialog>
 
 <template id="blockTpl">
   <article class="block">
     <header>
-      <button class="collapse ghost" title="Auf-/Zuklappen">▾</button>
-      <strong class="block-type"></strong>
-      <span class="block-summary muted"></span>
-      <span class="spacer"></span>
-      <button class="ghost icon" data-act="up" title="Nach links">←</button>
-      <button class="ghost icon" data-act="down" title="Nach rechts">→</button>
-      <button class="ghost icon" data-act="dup" title="Duplizieren">⧉</button>
-      <button class="ghost icon danger" data-act="del" title="Entfernen">✕</button>
+      <button class="collapse" title="Auf-/Zuklappen">
+        <span class="block-icon"></span>
+        <strong class="block-type"></strong>
+        <span class="block-summary"></span>
+      </button>
+      <button class="icon-btn" data-act="up" title="Nach links"><svg class="i"><use href="#i-left"/></svg></button>
+      <button class="icon-btn" data-act="down" title="Nach rechts"><svg class="i"><use href="#i-right"/></svg></button>
+      <button class="icon-btn" data-act="dup" title="Duplizieren"><svg class="i"><use href="#i-copy"/></svg></button>
+      <button class="icon-btn danger" data-act="del" title="Entfernen"><svg class="i"><use href="#i-trash"/></svg></button>
     </header>
-    <div class="grid block-body"></div>
+    <div class="block-body"></div>
   </article>
 </template>
 

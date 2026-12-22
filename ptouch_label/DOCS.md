@@ -11,10 +11,12 @@ dieselbe Technik nutzen PT-P750W, PT-E500/E550W, PT-H500 und PT-P710BT).
    und welches Band erkannt wurde.
 
 ## Bedienung
-- **Etikett:** Bandbreite (automatisch = eingelegtes Band), Länge (0 = so lang wie der Inhalt),
+Die Oberfläche hat vier Bereiche: **Gestalten**, **Vorlagen**, **Verlauf** und **Drucker** (am PC oben, am Handy unten).
+
+- **Etikett** (in *Gestalten*): Bandbreite (automatisch = eingelegtes Band), Länge (leer = so lang wie der Inhalt),
   Rand, Abstand zwischen Blöcken, Ausrichtung, Rahmen, invertiert.
-- **Inhalt:** Blöcke liegen nebeneinander auf dem Band, Reihenfolge mit ← →.
-  - *Text*: mehrere Zeilen, Schrift, Größe (0 = automatisch so groß wie möglich), fett, kursiv,
+- **Inhalt:** Elemente (Blöcke) liegen nebeneinander auf dem Band, Reihenfolge mit ← →.
+  - *Text*: mehrere Zeilen, Schrift, Größe (leer = automatisch so groß wie möglich), fett, kursiv,
     unterstrichen, durchgestrichen, Drehung, invertiert
   - *Barcode*: Code 128, Code 39, EAN-13/8, UPC-A, ITF, ISBN-13, GS1-128
   - *QR-Code*: Text, URL, WLAN-Zugang (`WIFI:T:WPA;S:Netz;P:Passwort;;`)
@@ -23,7 +25,8 @@ dieselbe Technik nutzen PT-P750W, PT-E500/E550W, PT-H500 und PT-P710BT).
     weiß-auf-schwarz-Zeilen, z. B. für Inventaraufkleber
   - *Symbol*: Drucker, Steckdose, Sicherung, Schneeflocke, Medikament … (Material Design Icons)
   - *Linie*, *Abstand*
-- **Vorlagen-Galerie:** fertige Vorlagen, Vorschau auf dem eingelegten Band, Antippen übernimmt sie.
+- **Vorlagen:** eigene und fertige Vorlagen mit Vorschau, Antippen übernimmt sie. Eigene speicherst du in
+  *Gestalten* mit *Speichern*, gelöscht wird mit dem Papierkorb auf der Karte.
 - **Platzhalter:** im Textblock unter „Platzhalter einfügen“ aufklappen und antippen, oder tippen: `{date}`, `{time}`, `{datetime}`, `{date:%Y-%m-%d}`, `{date+30}` / `{date+6m:%m/%Y}` (Datum mit Versatz in Tagen, w Wochen, m Monaten, y Jahren), `{weekday}`, `{month}`, `{year}`, `{kw}`, `{cut}` (hier schneiden, Rest wird eigenes Etikett), `{n}` / `{n:03d}`
   (Nummerierung) und eigene Variablen wie `{inhalt}` für Automationen.
 - **Mehrere Etiketten:** im Bereich *Inhalt* oben „Etiketten: Ein Etikett / Jede Zeile eins / Nummern“.
@@ -32,13 +35,12 @@ dieselbe Technik nutzen PT-P750W, PT-E500/E550W, PT-H500 und PT-P710BT).
   wird die Nummer an den ersten Text angehängt. In der Vorschau mit ‹ › blättern.
 - **Streifen:** Schnitt „Ein Streifen mit Schnittlinien“ druckt alle Etiketten einer Serie am Stück mit
   gestrichelten Linien zum Abschneiden, z. B. Fach-Beschriftungen.
-- **Drucken** (unten im Bereich *Inhalt*): Anzahl, Schneiden (nach jedem Etikett, Kettendruck spart Band beim
+- **Drucken** (am PC rechts, am Handy feste Leiste unten): Anzahl, Schneiden (nach jedem Etikett, Kettendruck spart Band beim
   nächsten Druck, Halbschnitt, nicht schneiden), Spiegeln. Strg+Enter druckt.
-- **Vorlagen:** Speichern/Laden/Löschen oben im Bereich *Etikett*.
 - **Kopfzeile:** Bandmuster in echter Farbe mit Breite und Farben des eingelegten Bands; mit
   `power_switch` ein Schalter für die Steckdose (zeigt den Zustand aus HA).
-- **Verlauf:** letzte 30 Drucke, mit *Laden* zurück in den Editor, mit ✕ einzeln löschen oder ganz leeren.
-- **Eigene Schriften:** unter *Drucker & Schriften* hochladen oder nach `/share/ptouch/fonts` kopieren.
+- **Verlauf:** letzte 30 Drucke, mit *Laden* zurück in den Editor, mit dem Papierkorb einzeln löschen oder ganz leeren.
+- **Eigene Schriften:** im Bereich *Drucker* hochladen oder nach `/share/ptouch/fonts` kopieren.
 
 Hinweis: Der Drucker verbraucht vor jedem geschnittenen Etikett ca. 25 mm Band (Abstand Druckkopf ↔
 Messer). Kettendruck und mehrere Etiketten in einem Auftrag sparen Band.
@@ -64,7 +66,7 @@ Per USB-Befehl lässt er sich nicht einschalten (die Ein-Taste ist rein mechanis
 3. Fertig: Vor jedem Druck schaltet das Add-on die Steckdose ein, wartet, bis der Drucker am USB
    antwortet (`power_on_timeout`, Standard 30 s), und druckt dann. Mit `power_off_idle` (Minuten)
    schaltet es die Steckdose nach dem letzten Druck wieder aus – spart Strom und umgeht Auto-Aus.
-   Oben in der Oberfläche gibt es zusätzlich einen Knopf *Einschalten*.
+   Oben in der Oberfläche gibt es zusätzlich einen Schalter für die Steckdose.
 
 Tipp: Die Steckdose immer über das Add-on bzw. HA schalten lassen. Schaltet sich der Drucker per
 Auto-Aus ab, während die Steckdose noch an ist, erkennt das Add-on das beim nächsten Druck: Es schaltet
