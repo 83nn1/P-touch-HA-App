@@ -11,6 +11,7 @@ import uuid
 
 _lock = threading.RLock()
 MAX_HISTORY = 30
+MAX_ICONS = 300
 MAX_TEMPLATE_BYTES = 8 * 1024 * 1024
 
 
@@ -31,9 +32,12 @@ class Storage:
         self.data_dir = data_dir
         self.tpl_dir = os.path.join(data_dir, "templates")
         self.font_dir = os.path.join(data_dir, "fonts")
+        self.icon_dir = os.path.join(data_dir, "icons")
+        self.icon_file = os.path.join(self.icon_dir, "index.json")
         self.history_file = os.path.join(data_dir, "history.json")
         os.makedirs(self.tpl_dir, exist_ok=True)
         os.makedirs(self.font_dir, exist_ok=True)
+        os.makedirs(self.icon_dir, exist_ok=True)
 
     @staticmethod
     def _write_json(path: str, data):
@@ -83,6 +87,43 @@ class Storage:
             os.remove(path)
         except FileNotFoundError:
             raise StorageError(f"Vorlage '{tpl_id}' nicht gefunden") from None
+
+    # -- Eigene Symbole ------------------------------------------------------ #
+    def _icon_index(self) -> dict:
+        try:
+            with open(self.icon_file, encoding="utf-8") as fh:
+                return json.load(fh)
+        except (OSError, ValueError):
+            return {}
+
+    def icons(self) -> dict:
+        """{id: {"label", "path"}}, alphabetisch."""
+        items = {k: {"label": v, "path": os.path.join(self.icon_dir, k + ".png")}
+                 for k, v in self._icon_index().items()}
+        return dict(sorted(items.items(), key=lambda kv: kv[1]["label"].lower()))
+
+    def add_icon(self, label: str, img) -> str:
+        label = label.strip()[:40] or "Symbol"
+        icon_id = f"eigen_{slugify(label)[:30]}_{uuid.uuid4().hex[:6]}"
+        with _lock:
+            index = self._icon_index()
+            if len(index) >= MAX_ICONS:
+                raise StorageError(f"Maximal {MAX_ICONS} eigene Symbole")
+            img.save(os.path.join(self.icon_dir, icon_id + ".png"), "PNG")
+            self._write_json(self.icon_file, {**index, icon_id: label})
+        return icon_id
+
+    def delete_icon(self, icon_id: str):
+        with _lock:
+            index = self._icon_index()
+            if icon_id not in index:
+                raise StorageError("Symbol nicht gefunden")
+            del index[icon_id]
+            self._write_json(self.icon_file, index)
+            try:
+                os.remove(os.path.join(self.icon_dir, icon_id + ".png"))
+            except FileNotFoundError:
+                pass
 
     # -- Verlauf ------------------------------------------------------------- #
     def history(self) -> list[dict]:

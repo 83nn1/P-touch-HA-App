@@ -454,3 +454,56 @@ def test_substitute_extra():
     assert R.substitute("KW {kw}", now=now) == "KW 5"
     assert R.substitute("A{cut}B", now=now) == "AB"
     assert R.substitute("{inhalt+1}", {"inhalt": "x"}, now) == "{inhalt+1}"
+
+
+def test_symbol_series_and_history(client):
+    """Mehrere Symbole in einem Druck: ein Etikett je Symbol, Verlauf merkt sich die Liste."""
+    c, _ = client
+    label = {"blocks": [{"type": "text", "text": ""}, {"type": "icon", "icon": "{symbol}"}]}
+    rows = [{"symbol": "printer"}, {"symbol": "snowflake"}, {"symbol": ""}]
+    images = [c.post("/api/preview", json={"label": label, "series": rows, "page": i}).json for i in range(3)]
+    assert images[0]["count"] == 3
+    assert images[0]["image"] != images[1]["image"]
+    alone = c.post("/api/preview", json={"label": {"blocks": [{"type": "icon", "icon": "printer"}]}}).json
+    assert images[0]["image"] == alone["image"]  # leerer Text daneben kostet keinen Platz
+    assert c.post("/api/print", json={"label": label, "series": rows[:2]}).json["printed"] == 2
+    entry = c.get("/api/history").json["history"][0]
+    assert entry["series"] == rows[:2]
+    assert entry["summary"] == "[Drucker], [Gefroren]"
+
+
+@pytest.mark.parametrize("fmt", ["ICO", "PNG", "JPEG", "GIF", "BMP", "WEBP", "TIFF"])
+def test_custom_icon_formats(client, fmt):
+    c, _ = client
+    img = Image.new("RGB", (64, 64), "white")
+    ImageDraw.Draw(img).rectangle([16, 16, 47, 47], fill="#d33")
+    buf = io.BytesIO()
+    img.save(buf, fmt)
+    r = c.post("/api/icons", data={"file": (io.BytesIO(buf.getvalue()), f"Mein_Logo.{fmt.lower()}")})
+    assert r.status_code == 200 and r.json["label"] == "Mein Logo"
+    icon = r.json["id"]
+    assert c.get("/api/icons").json["icons"][0] == {"id": icon, "label": "Mein Logo", "own": True}
+    assert c.get(f"/api/icons/{icon}.png").status_code == 200
+    out = R.icon_image(icon, 40)
+    assert abs(out.width - 40) <= 2 and out.getpixel((out.width // 2, 20)) == 0  # zugeschnitten, gefüllt
+    label = {"blocks": [{"type": "icon", "icon": "{symbol}"}]}
+    r = c.post("/api/print", json={"label": label, "series": [{"symbol": icon}, {"symbol": "printer"}]})
+    assert r.json["printed"] == 2
+    assert c.delete(f"/api/icons/{icon}").status_code == 200
+    assert c.post("/api/preview", json={"label": {"blocks": [{"type": "icon", "icon": icon}]}}).status_code == 400
+
+
+def test_custom_icon_white_on_transparent_and_errors(client):
+    c, _ = client
+    img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    ImageDraw.Draw(img).ellipse([4, 4, 27, 27], fill=(255, 255, 255, 255))
+    out = R.make_icon(img)
+    assert out.getpixel((out.width // 2, out.height // 2)) == 0
+    pale = Image.new("RGB", (32, 32), "white")
+    ImageDraw.Draw(pale).rectangle([8, 8, 23, 23], fill="#ffe066")
+    assert R.make_icon(pale).size == (16, 16)
+    with pytest.raises(R.LabelError):
+        R.make_icon(Image.new("RGB", (8, 8), "white"))
+    assert c.post("/api/icons", data={"file": (io.BytesIO(b"kein bild"), "x.ico")}).status_code == 400
+    assert c.delete("/api/icons/index").status_code == 400
+    assert c.delete("/api/icons/printer").status_code == 400

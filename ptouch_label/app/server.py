@@ -10,6 +10,8 @@ Endpunkte (alle JSON):
   GET    /api/meta                  Bandbreiten, Barcodetypen, Schnittmodi
   GET    /api/fonts                 Schriftfamilien
   GET    /api/icons                 Symbole für Block "icon" und Tabellenzeilen
+  POST   /api/icons                 eigenes Symbol hochladen (multipart, Feld "file")
+  DELETE /api/icons/<id>            eigenes Symbol löschen
   GET    /api/gallery?tape=12       fertige Vorlagen mit Vorschau
   POST   /api/image                 Bild (auch HEIC) -> PNG-data:-URL (multipart, Feld "file")
   POST   /api/fonts                 Schrift hochladen (multipart, Feld "file")
@@ -92,6 +94,7 @@ app.json.ensure_ascii = False
 
 storage = Storage(DATA_DIR)
 fonts.set_extra_dirs([storage.font_dir, "/share/ptouch/fonts"])
+R.set_custom_icons(storage.icons())
 printer = DryRunPrinter() if DRY_RUN else UsbPrinter()
 
 _status_cache = {"time": 0.0, "data": None, "error": None}
@@ -330,8 +333,28 @@ def convert_image():
 
 @app.get("/api/icons")
 def list_icons():
-    return jsonify(icons=[{"id": k, "label": v["label"]} for k, v in
-                          sorted(R.icons().items(), key=lambda kv: kv[1]["label"].lower())])
+    own = [{"id": k, "label": v["label"], "own": True} for k, v in storage.icons().items()]
+    return jsonify(icons=own + [{"id": k, "label": v["label"]} for k, v in
+                                sorted(R.icons().items(), key=lambda kv: kv[1]["label"].lower())])
+
+
+@app.post("/api/icons")
+def upload_icon():
+    """Eigenes Symbol (ICO, PNG, JPEG, GIF, BMP, WebP, TIFF …), wird schwarz-weiß gespeichert."""
+    f = request.files.get("file")
+    if not f:
+        raise RequestError("Keine Datei")
+    label = os.path.splitext(os.path.basename((f.filename or "").replace("\\", "/")))[0].replace("_", " ")
+    icon_id = storage.add_icon(label, R.make_icon(R.open_image_bytes(f.read())))
+    R.set_custom_icons(storage.icons())
+    return jsonify(ok=True, id=icon_id, label=R.icon_label(icon_id))
+
+
+@app.delete("/api/icons/<icon_id>")
+def delete_icon(icon_id):
+    storage.delete_icon(icon_id)
+    R.set_custom_icons(storage.icons())
+    return jsonify(ok=True)
 
 
 @app.get("/api/icons/<name>.png")
@@ -433,11 +456,22 @@ def print_label():
     storage.add_history({
         "label": job["label"] if len(json.dumps(job["label"])) < 200_000 else None,
         "template": job["template"], "variables": job["variables"], "count": len(pages),
-        "tape_mm": tape, "summary": summarize(job["label"]),
+        "tape_mm": tape, "summary": summarize_series(job["series"]) or summarize(job["label"]),
+        "series": job["series"],
     })
     log.info("Gedruckt: %d Etikett(en) auf %d mm%s", len(pages), tape,
              " als Streifen" if job["cut"] == "strip" else "")
     return jsonify(ok=True, warnings=rendered[-1].warnings, **result)
+
+
+def summarize_series(series: list[dict] | None) -> str:
+    """Kurzfassung einer Liste aus dem Editor: "Küche, Bad" bzw. die Namen der Symbole."""
+    parts = []
+    for row in series or []:
+        icon = R.icon_label(str(row.get("symbol", "")))
+        text = str(row.get("wert", "")).replace("\n", " / ")
+        parts.append(" ".join(x for x in (f"[{icon}]" if icon else "", text) if x))
+    return ", ".join(p for p in parts if p)[:200]
 
 
 def summarize(label: dict) -> str:
@@ -451,7 +485,7 @@ def summarize(label: dict) -> str:
         elif b.get("type") == "image":
             parts.append("[Bild]")
         elif b.get("type") == "icon":
-            parts.append(f"[{b.get('icon', '')}]")
+            parts.append(f"[{R.icon_label(str(b.get('icon', ''))) or b.get('icon', '')}]")
         elif b.get("type") == "stack":
             parts.append(" / ".join(str(r.get("text", "")) for r in b.get("rows", []) if isinstance(r, dict)))
     return " · ".join(p for p in parts if p)[:200]

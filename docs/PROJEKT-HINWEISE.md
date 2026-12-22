@@ -39,4 +39,6 @@ damit ich Etiketten aus dem Browser und aus Skripten/Automationen drucken kann.
 - v0.3.1: (überholt) Steckdose als wirkungslos dokumentiert
 - v0.3.2: Steckdose + „automatisch einschalten“ im Printer Setting Tool ist der empfohlene Weg; Steckdose
   wird aus/an geschaltet, wenn sie schon an ist und der Drucker per Auto-Aus aus ist
+- v0.7.0: neue Oberfläche (Gestalten, Vorlagen, Verlauf, Drucker). Farben und Abstände als CSS-Variablen oben in
+  app.css, Symbole als SVG-Sprite in index.html, Blockfelder steuern ihre Lage über wide/bar/more in app.js
 - Nächste Schritte: siehe docs/ROADMAP.md
