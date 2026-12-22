@@ -5,7 +5,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const DRAFT_KEY = "ptouch-draft-v2";
 
 const TYPE_NAMES = { text: "Text", barcode: "Barcode", qr: "QR-Code", image: "Bild", line: "Linie", spacer: "Abstand",
-  icon: "Symbol", stack: "Tabelle" };
+  icon: "Symbol", stack: "Tabelle", number: "Nummern" };
 
 const DEFAULTS = {
   text: () => ({ type: "text", text: "", font: "", size: 0, bold: false, italic: false, underline: false,
@@ -15,6 +15,8 @@ const DEFAULTS = {
   image: () => ({ type: "image", src: "", scale: 100, threshold: 50, dither: false, contrast: 0, rotate: 0, invert_image: false }),
   line: () => ({ type: "line", thickness: 2, padding: 1 }),
   spacer: () => ({ type: "spacer", width: 3 }),
+  number: () => ({ type: "number", prefix: "", start: 1, count: 5, step: 1, digits: 1, suffix: "", show: true,
+    font: "", size: 0, bold: false, italic: false, underline: false, strike: false, invert: false }),
   icon: () => ({ type: "icon", icon: "printer", scale: 100 }),
   stack: () => ({ type: "stack", border: "grid", line_width: 2, width: 0, invert: false,
     rows: [{ kind: "text", text: "", bold: true }, { kind: "text", text: "" }] }),
@@ -48,8 +50,7 @@ const newLabel = () => ({ tape: "auto", length: 0, margin: 2, gap: 2, align: "ce
 
 let state = {
   label: newLabel(),
-  print: { copies: 1, start: 1, count: 5, step: 1, cut: "full", mirror: false },
-  series: { mode: "off" },
+  print: { copies: 1, cut: "full", mirror: false },
   page: 0,
   view: "edit",
   tpl: null,      // geladene Vorlage {id, name}
@@ -121,6 +122,7 @@ function field(def, obj, onChange) {
   const wrap = document.createElement("label");
   wrap.className = def.type === "checkbox" ? "switch" : def.type === "file" ? "drop" : "field";
   if (def.wide) wrap.classList.add("wide");
+  if (def.span) wrap.classList.add("span");
   const cap = el("span", "cap", def.label);
   let input;
   const val = obj[def.key];
@@ -243,12 +245,6 @@ const PRINT_FIELDS = [
   { key: "mirror", label: "Spiegeln", type: "checkbox" },
 ];
 
-const NUMBER_FIELDS = [
-  { key: "start", label: "Erste Nummer", type: "number" },
-  { key: "count", label: "Wie viele Etiketten", type: "number", min: 1, max: 100 },
-  { key: "step", label: "Schrittweite", type: "number" },
-];
-
 const IMAGE_ACCEPT = "image/*,.ico,.svg,.heic,.heif";
 const isSvg = (f) => /svg/i.test(f.type) || /\.svg$/i.test(f.name);
 const URL_OF = (blob) => new Promise((resolve, reject) => {
@@ -343,20 +339,37 @@ async function readImage(file) {
 }
 
 // wide = volle Breite oben, bar = Formatleiste, more = unter „Weitere Optionen“
+const FORMAT_FIELDS = [
+  { key: "bold", label: "Fett", type: "checkbox", bar: true, glyph: "F", glyphStyle: "font-weight:800" },
+  { key: "italic", label: "Kursiv", type: "checkbox", bar: true, glyph: "K", glyphStyle: "font-style:italic;font-family:Georgia,serif" },
+  { key: "underline", label: "Unterstrichen", type: "checkbox", bar: true, glyph: "U", glyphStyle: "text-decoration:underline" },
+  { key: "strike", label: "Durchgestrichen", type: "checkbox", bar: true, glyph: "S", glyphStyle: "text-decoration:line-through" },
+  { key: "invert", label: "Invertiert (weiß auf schwarz)", type: "checkbox", bar: true, glyph: "Abc", cls: "inv" },
+];
+const DIGITS = [["1", "1, 2, 3"], ["2", "01, 02, 03"], ["3", "001, 002"], ["4", "0001, 0002"], ["5", "00001"], ["6", "000001"]];
 const BLOCK_FIELDS = {
   text: [
     { key: "text", label: "Text (mehrere Zeilen möglich)", type: "textarea", wide: true, rows: 2,
       placeholder: "z. B. Sicherung F12\nKüche Steckdosen" },
-    { key: "bold", label: "Fett", type: "checkbox", bar: true, glyph: "F", glyphStyle: "font-weight:800" },
-    { key: "italic", label: "Kursiv", type: "checkbox", bar: true, glyph: "K", glyphStyle: "font-style:italic;font-family:Georgia,serif" },
-    { key: "underline", label: "Unterstrichen", type: "checkbox", bar: true, glyph: "U", glyphStyle: "text-decoration:underline" },
-    { key: "strike", label: "Durchgestrichen", type: "checkbox", bar: true, glyph: "S", glyphStyle: "text-decoration:line-through" },
-    { key: "invert", label: "Invertiert (weiß auf schwarz)", type: "checkbox", bar: true, glyph: "Abc", cls: "inv" },
+    ...FORMAT_FIELDS,
     { key: "align", label: "Zeilen ausrichten", type: "seg", options: alignOptions, bar: true },
     { key: "font", label: "Schrift", type: "select", options: fontOptions },
     { key: "size", label: "Größe", unit: "pt", auto: true, type: "number", min: 0, max: 200, step: 1 },
     { key: "spacing", label: "Zeilenabstand", type: "number", min: 0.6, max: 3, step: 0.1, more: true },
     { key: "rotate", label: "Drehung", type: "select", options: rotateOptions, parse: Number, more: true },
+    { key: "list", label: "Jede Zeile ein eigenes Etikett", type: "checkbox", more: true, span: true },
+  ],
+  number: [
+    { key: "start", label: "Erste Nummer", type: "number" },
+    { key: "count", label: "Anzahl Etiketten", type: "number", min: 1, max: 100, when: () => !hasList() },
+    { key: "step", label: "Schrittweite", type: "number" },
+    { key: "digits", label: "Schreibweise", type: "select", options: () => DIGITS, parse: Number, when: (o) => o.show },
+    { key: "prefix", label: "Text davor", type: "text", placeholder: "z. B. Regal ", when: (o) => o.show },
+    { key: "suffix", label: "Text danach", type: "text", when: (o) => o.show },
+    ...FORMAT_FIELDS.map((f) => ({ ...f, when: (o) => o.show })),
+    { key: "font", label: "Schrift", type: "select", options: fontOptions, more: true, when: (o) => o.show },
+    { key: "size", label: "Größe", unit: "pt", auto: true, type: "number", min: 0, max: 200, step: 1, more: true, when: (o) => o.show },
+    { key: "show", label: "Als eigenes Element drucken", type: "checkbox", more: true, span: true },
   ],
   barcode: [
     { key: "data", label: "Daten", type: "text", wide: true, placeholder: "z. B. 4006381333931" },
@@ -461,14 +474,18 @@ function rowsEditor(b, onChange) {
 }
 
 /**
- * Symbole zum Antippen, mit Suche. Bei „Jede Zeile eins“ lassen sich im ersten Symbolelement mehrere
- * wählen, jedes wird ein eigenes Etikett (Reihenfolge = Reihenfolge der Auswahl).
+ * Symbole zum Antippen, mit Suche. Mit „Mehrere“ wird jedes gewählte Symbol ein eigenes Etikett
+ * (Reihenfolge = Reihenfolge der Auswahl).
  */
-function iconPicker(b, multi, onChange) {
+function iconPicker(b, onChange) {
+  const multi = !!b.icons;
   const wrap = el("div", "icons");
   const head = el("div", "icons-head");
   const search = el("input"); search.type = "search"; search.placeholder = "Symbol suchen"; search.setAttribute("aria-label", "Symbol suchen");
-  const act = el("button", "btn small"); act.type = "button";
+  const act = el("label", "switch"); act.title = "Mehrere Symbole in einem Druck, jedes ein eigenes Etikett";
+  const box = el("input"); box.type = "checkbox"; box.checked = multi;
+  box.onchange = () => { if (box.checked) b.icons = b.icon ? [b.icon] : []; else delete b.icons; state.page = 0; renderBlocks(); changed(); };
+  act.append(box, el("span", "", "Mehrere"));
   const info = el("p", "hint");
   const grid = el("div", "icons-grid");
   const up = el("label", "icon-tile upload"); up.title = "Eigene Symbole hochladen (ICO, PNG, JPG, SVG …), auch mehrere auf einmal";
@@ -515,7 +532,6 @@ function iconPicker(b, multi, onChange) {
       ? `${sel.length} Symbol${sel.length === 1 ? "" : "e"} gewählt. Jedes wird ein eigenes Etikett, in der Reihenfolge der Auswahl.`
       : "";
     info.hidden = !multi;
-    act.disabled = multi && !sel.length;
   }
   search.addEventListener("input", () => {
     const q = search.value.trim().toLowerCase();
@@ -523,16 +539,7 @@ function iconPicker(b, multi, onChange) {
     for (const { t, ic } of tiles) { t.hidden = !`${ic.label} ${ic.id}`.toLowerCase().includes(q); if (!t.hidden) n++; }
     none.hidden = n > 0;
   });
-  if (multi) {
-    act.textContent = "Auswahl leeren";
-    act.onclick = () => { b.icons = []; mark(); onChange(); };
-  } else {
-    act.textContent = "Mehrere wählen"; act.title = "Mehrere Symbole in einem Druck, jedes ein eigenes Etikett";
-    act.onclick = () => setSeriesMode("list", false);
-  }
-  head.append(search);
-  // ein zweites Symbolelement im Listenmodus bleibt auf allen Etiketten gleich
-  if (multi || state.series.mode !== "list") head.append(act);
+  head.append(search, act);
   wrap.append(head, info, grid, none);
   mark();
   return wrap;
@@ -541,8 +548,9 @@ function iconPicker(b, multi, onChange) {
 function summary(b) {
   if (b.type === "text") return (b.text || "").split("\n").filter(Boolean).join(" / ");
   if (b.type === "barcode" || b.type === "qr") return b.data || "";
+  if (b.type === "number") return b.show ? `${b.prefix || ""}${String(b.start).padStart(b.digits || 1, "0")} …${b.suffix || ""}` : "nur für {n}";
   if (b.type === "spacer") return `${b.width} mm`;
-  if (b.type === "icon") return (state.series.mode === "list" ? iconSelection(b) : [b.icon])
+  if (b.type === "icon") return iconSelection(b)
     .map((id) => (iconList.find((i) => i.id === id) || {}).label || id).join(", ");
   if (b.type === "stack") return (b.rows || []).map((r) => r.kind === "icon" ? `[${r.text}]` : r.text).filter(Boolean).join(" / ");
   return "";
@@ -564,13 +572,11 @@ function renderPrintFields() {
   fill($("#printFields"), PRINT_FIELDS, state.print, () => changed());
   const c = $("#copies");
   c.value = state.print.copies || 1;
-  c.title = state.series.mode === "off" ? "Anzahl" : "Anzahl je Etikett";
-  c.setAttribute("aria-label", c.title); $("#copiesLabel").textContent = c.title;
-  renderSeries();
+  updateSeriesHint();
 }
 
 // --------------------------------------------------------------------------- //
-// Mehrere Etiketten: „Jede Zeile eins“ (die Zeilen des ersten Textes) oder Nummern
+// Mehrere Etiketten in einem Druck: Textliste, mehrere Symbole, Nummern oder {cut}
 // --------------------------------------------------------------------------- //
 function detectSep(line) {
   let best = null, max = 0;
@@ -599,10 +605,6 @@ function splitRow(line, sep) {
 }
 
 const lineBreaks = (v) => String(v).replace(/\s*\|\s*/g, "\n");
-/** Im Modus „Jede Zeile eins“ ist der erste Text-Block die Liste. */
-const listHolder = (label) => label.blocks.findIndex((b) => b.type === "text");
-/** … und im ersten Symbolelement lassen sich mehrere Symbole wählen. */
-const iconHolder = (label) => label.blocks.findIndex((b) => b.type === "icon");
 const iconSelection = (b) => b.icons || (b.icon ? [b.icon] : []);
 const listLines = (text) => String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
@@ -610,40 +612,35 @@ const usesVar = (label, names) => label.blocks.some((b) =>
   names.some((n) => new RegExp(`\\{${n}(:[^{}]*)?\\}`).test(`${b.text || ""} ${b.data || ""} ${
     (b.rows || []).map((r) => r.text || "").join(" ")}`)));
 
-/** Nummern ohne {n} im Inhalt: an den ersten Text anhängen (sonst Barcode/QR, sonst neuer Text). */
-function withNumber(label) {
-  const blocks = label.blocks.map((b) => ({ ...b }));
-  const t = blocks.find((b) => b.type === "text");
-  const code = blocks.find((b) => b.type === "barcode" || b.type === "qr");
-  if (t && t.text.trim()) t.text = `${t.text} {n}`;
-  else if (t) t.text = "{n}";
-  else if (code) code.data = "{n}";
-  else blocks.unshift({ ...DEFAULTS.text(), text: "{n}" });
-  return { ...label, blocks };
-}
+const isTextList = (b) => b.type === "text" && !!b.list;
+const isIconList = (b) => b.type === "icon" && !!b.icons;
+const hasList = () => state.label.blocks.some((b) => isTextList(b) || isIconList(b));
 
+/**
+ * Listen im Etikett in Serienzeilen für den Server übersetzen: {wert}, {symbol} und bei weiteren
+ * Listen {wert2}, {symbol2} … Zeile 1 gehört zu Symbol 1 usw. Nummern rechnet der Server selbst.
+ */
 function seriesPlan(label) {
-  const mode = state.series.mode;
-  if (mode === "list") {
-    const ti = listHolder(label), si = iconHolder(label);
-    const lines = ti < 0 ? [] : listLines(label.blocks[ti].text);
-    const icons = si < 0 ? [] : iconSelection(label.blocks[si]);
-    // Ein einzelnes Symbol neben einer Textliste steht auf jedem Etikett, mehrere werden der Reihe nach verteilt
-    const spread = icons.length > 1 || (icons.length === 1 && !lines.length);
-    const rows = Array.from({ length: Math.max(lines.length, spread ? icons.length : 0) }, (_, i) => ({
-      ...(lines.length ? { wert: lineBreaks(lines[i] || "") } : {}), ...(spread ? { symbol: icons[i] || "" } : {}) }));
-    const blocks = label.blocks.map((b, j) => {
-      if (j === ti && lines.length) return { ...b, text: "{wert}" };  // leere Liste: Vorschau ohne „{wert}“
-      if (j === si) return { ...b, icon: spread ? "{symbol}" : icons[0] || "" };
-      return b;
-    });
-    return { rows, label: { ...label, blocks }, lines: lines.length, icons: spread ? icons.length : 0 };
-  }
-  if (mode === "numbers") {
-    const has = usesVar(label, ["n"]);
-    return { auto: !has, label: has ? label : withNumber(label) };
-  }
-  return splitCut(label);
+  const lists = [], used = { wert: 0, symbol: 0 };
+  const name = (kind) => { used[kind] += 1; return used[kind] > 1 ? `${kind}${used[kind]}` : kind; };
+  let blocks = label.blocks.map((b) => {
+    if (isTextList(b)) {
+      const values = listLines(b.text).map(lineBreaks);
+      if (!values.length) return b;  // leere Liste: Vorschau ohne „{wert}“
+      const key = name("wert"); lists.push({ key, values });
+      return { ...b, text: `{${key}}` };
+    }
+    if (isIconList(b)) {
+      if (b.icons.length < 2) return { ...b, icon: b.icons[0] || "" };  // eines steht auf jedem Etikett
+      const key = name("symbol"); lists.push({ key, values: b.icons });
+      return { ...b, icon: `{${key}}` };
+    }
+    return b;
+  });
+  if (!lists.length) return splitCut(label.blocks.some(isIconList) ? { ...label, blocks } : label);
+  const rows = Array.from({ length: Math.max(...lists.map((l) => l.values.length)) }, (_, i) =>
+    Object.fromEntries(lists.map((l) => [l.key, l.values[i] || ""])));
+  return { rows, label: { ...label, blocks }, lists };
 }
 
 // {cut} im Text: an dieser Stelle schneiden, also mehrere Etiketten in einem Druck
@@ -659,19 +656,6 @@ function b2rows(text) {
   return text.split(/\{cut\}/i).map((t) => t.replace(/^\n+|\n+$/g, "")).filter((t) => t.trim()).map((t) => ({ wert: t }));
 }
 
-function setSeriesMode(mode, focus = true) {
-  state.series.mode = mode; state.page = 0;
-  if (mode !== "list") for (const b of state.label.blocks) delete b.icons;
-  if (mode === "list" && listHolder(state.label) < 0 && iconHolder(state.label) < 0) state.label.blocks.unshift(DEFAULTS.text());
-  renderBlocks(); renderPrintFields(); changed();
-  if (mode === "list" && focus) {
-    const i = listHolder(state.label);
-    const ta = $("#blocks").children[i] && $("#blocks").children[i].querySelector("textarea");
-    // am Handy nicht automatisch fokussieren (Tastatur/Zoom), am PC schon
-    if (ta && !matchMedia("(pointer: coarse)").matches) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
-  }
-}
-
 function setCopies(n, write = true) {
   state.print.copies = Math.max(1, Math.min(100, Math.round(n) || 1));
   if (write) $("#copies").value = state.print.copies;
@@ -684,45 +668,23 @@ function updatePrintButton(busyText) {
   $("#btnPrintText").textContent = busyText || (n > 1 ? `${n} Etiketten drucken` : "Drucken");
 }
 
-function renderSeries() {
-  const mode = state.series.mode;
-  document.querySelectorAll("#seriesMode button").forEach((b) => {
-    b.classList.toggle("active", b.dataset.mode === mode);
-    b.setAttribute("aria-checked", String(b.dataset.mode === mode));
-  });
-  $("#seriesFileBtn").hidden = mode !== "list";
-  $("#seriesNumbers").hidden = mode !== "numbers";
-  if (mode === "numbers") fill($("#seriesNumbers"), NUMBER_FIELDS, state.print, () => { updateSeriesHint(); changed(); });
-  updateSeriesHint();
-}
-
 function updateSeriesHint() {
-  const hint = $("#seriesHint");
-  const mode = state.series.mode;
-  const plan = seriesPlan(cleanLabel());
-  hint.hidden = mode === "off" && !plan.cut;
-  if (mode === "off") {
-    if (plan.cut) hint.textContent = `${plan.rows.length} Etiketten durch {cut}, alle in einem Druck. Mit Schneiden „Ein Streifen mit Schnittlinien“ wird nur eine gestrichelte Linie gedruckt.`;
-    return;
-  }
-  if (mode === "list") {
-    const n = plan.rows.length;
-    const count = `${n} Etikett${n === 1 ? "" : "en"}: `;
-    if (plan.icons && !plan.lines) hint.textContent = `${count}jedes gewählte Symbol wird ein eigenes Etikett.`;
-    else if (plan.icons) hint.textContent = `${count}Zeile 1 bekommt Symbol 1, Zeile 2 Symbol 2 und so weiter.`
-      + (plan.icons !== plan.lines ? ` Gerade sind es ${plan.lines} Zeile${plan.lines === 1 ? "" : "n"} und ${plan.icons} Symbole.` : "");
-    else hint.textContent = `${count}jede Zeile im ersten Text wird ein eigenes Etikett. `
-      + "Mit | bekommt ein Etikett zwei Zeilen, z. B. „Küche|Licht“. Platzhalter wie {date} gehen auch.";
-  } else {
-    const p = state.print;
-    const last = Number(p.start) + (Number(p.count) - 1) * Number(p.step || 1);
-    hint.textContent = `Nummern ${p.start} bis ${last}. ` + (plan.auto ? "Die Nummer wird an den ersten Text angehängt."
-      : "Die Nummer steht dort, wo {n} im Inhalt steht (z. B. {n:03d} für 001).");
-  }
+  const label = cleanLabel();
+  const plan = seriesPlan(label);
+  const number = label.blocks.some((b) => b.type === "number");
+  const title = plan.rows || number ? "Anzahl je Etikett" : "Anzahl";
+  $("#copies").title = title; $("#copies").setAttribute("aria-label", title); $("#copiesLabel").textContent = title;
+  let text = "";
+  if (plan.cut) text = `${plan.rows.length} Etiketten durch {cut}, alle in einem Druck.`;
+  else if (plan.lists && plan.lists.length > 1) {
+    text = `${plan.rows.length} Etiketten: Zeile 1 bekommt Symbol 1, Zeile 2 Symbol 2 und so weiter.`;
+    if (new Set(plan.lists.map((l) => l.values.length)).size > 1) text += ` Die Listen sind verschieden lang (${plan.lists.map((l) => l.values.length).join(" und ")}).`;
+  } else if (!number && usesVar(label, ["n"])) text = "Für {n} oben das Element „Nummern“ hinzufügen.";
+  $("#seriesHint").textContent = text; $("#seriesHint").hidden = !text;
 }
 
-/** CSV/TXT in den ersten Text laden; Spalten werden zu Zeilen auf dem Etikett. */
-async function loadSeriesFile(file) {
+/** CSV/TXT in eine Textliste laden; Spalten werden zu Zeilen auf dem Etikett. */
+async function loadSeriesFile(file, b) {
   if (!file) return;
   const buf = await file.arrayBuffer();
   let text = new TextDecoder("utf-8").decode(buf);
@@ -730,9 +692,7 @@ async function loadSeriesFile(file) {
   const lines = text.replace(/^\ufeff/, "").split(/\r?\n/).filter((l) => l.trim());
   const sep = lines.length ? detectSep(lines[0]) : null;
   const out = lines.map((l) => (sep ? splitRow(l, sep).filter(Boolean).join("|") : l.trim()));
-  let i = listHolder(state.label);
-  if (i < 0) { state.label.blocks.unshift(DEFAULTS.text()); i = 0; }
-  state.label.blocks[i].text = out.join("\n");
+  b.text = out.join("\n");
   state.page = 0;
   renderBlocks(); changed();
 }
@@ -742,8 +702,27 @@ function adoptListText(label, text) {
   if (!text) return label;
   const blocks = (label.blocks || []).map((b) => ({ ...b }));
   const t = blocks.find((b) => b.type === "text");
-  if (t) t.text = text; else blocks.unshift({ ...DEFAULTS.text(), text });
+  if (t) { t.text = text; t.list = true; } else blocks.unshift({ ...DEFAULTS.text(), text, list: true });
   return { ...label, blocks };
+}
+
+/** Nummern-Element ergänzen. Steht {n} schon im Inhalt, liefert es nur die Werte dafür. */
+function adoptNumbers(label, { start = 1, count = 5, step = 1 } = {}) {
+  if (label.blocks.some((b) => b.type === "number")) return label;
+  return { ...label, blocks: [...label.blocks, { ...DEFAULTS.number(), start, count, step, show: !usesVar(label, ["n"]) }] };
+}
+
+/** Schalter und CSV-Knopf unter einer Textliste. */
+function listTools(b) {
+  const row = el("div", "list-tools");
+  const btn = el("label", "btn small");
+  const inp = el("input"); inp.type = "file"; inp.accept = ".csv,.txt,.tsv,text/csv,text/plain"; inp.hidden = true;
+  inp.addEventListener("change", async () => {
+    try { await loadSeriesFile(inp.files[0], b); } catch (e) { alertMsg(e.message); }
+  });
+  btn.append(svgIcon("upload"), el("span", "", "CSV/TXT laden"), inp);
+  row.append(el("p", "hint", "Mit | bekommt ein Etikett zwei Zeilen, z. B. „Küche|Licht“."), btn);
+  return row;
 }
 
 function renderBlocks() {
@@ -763,27 +742,26 @@ function renderBlocks() {
     $(".block-icon", art).appendChild(svgIcon(b.type));
     const sum = $(".block-summary", art);
     sum.textContent = summary(b);
-    const isList = state.series.mode === "list" && i === listHolder(state.label);
-    art.classList.toggle("is-list", isList);
+    const isList = isTextList(b);
+    art.classList.toggle("is-list", isList || isIconList(b));
     if (isList) {
       const tag = document.createElement("span"); tag.className = "list-tag"; tag.textContent = "Liste";
       $(".block-type", art).after(tag);
     }
-    const defs = (BLOCK_FIELDS[b.type] || []).map((d) => (isList && d.key === "text"
+    const defs = (BLOCK_FIELDS[b.type] || []).map((d) => (isList && d.key === "list" ? { ...d, more: false } : isList && d.key === "text"
       ? { ...d, label: "Eine Zeile pro Etikett", rows: 6, placeholder: "Etikett 1\nEtikett 2\nEtikett 3\nEtikett 4" } : d));
     fillBlock($(".block-body", art), defs, b, (def) => {
       sum.textContent = summary(b);
-      if (def.type === "file" || def.key === "dither" || (b.type === "stack" && def.key === "border")) renderBlocks();
+      if (def.type === "file" || def.key === "dither" || def.key === "list" || def.key === "show" || (b.type === "stack" && def.key === "border")) renderBlocks();
+      if (def.key === "list") state.page = 0;
       changed();
     });
     if (b.type === "text") {
       const ta = $(".block-body textarea", art);
-      if (ta) ta.closest("label").after(placeholderPicker(ta));
+      if (ta) ta.closest("label").after(...(isList ? [listTools(b)] : []), placeholderPicker(ta));
     }
     if (b.type === "icon") {
-      const multi = state.series.mode === "list" && i === iconHolder(state.label);
-      art.classList.toggle("is-list", multi);
-      $(".block-body", art).prepend(iconPicker(b, multi, () => { sum.textContent = summary(b); state.page = 0; changed(); }));
+      $(".block-body", art).prepend(iconPicker(b, () => { sum.textContent = summary(b); state.page = 0; changed(); }));
     }
     if (b.type === "stack") {
       $(".block-body", art).appendChild(rowsEditor(b, () => { sum.textContent = summary(b); changed(); }));
@@ -804,6 +782,7 @@ function renderBlocks() {
       if (act === "down" && i < blocks.length - 1) [blocks[i + 1], blocks[i]] = [blocks[i], blocks[i + 1]];
       renderBlocks(); changed();
     }));
+    $("[data-act=dup]", art).hidden = b.type === "number";
     $("[data-act=up]", art).disabled = i === 0;
     $("[data-act=down]", art).disabled = i === state.label.blocks.length - 1;
     list.appendChild(art);
@@ -838,9 +817,9 @@ function placeholderList() {
     ["{weekday}", `Wochentag, z. B. ${["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][now.getDay()]}`],
     ["{month} {year}", `Monat ausgeschrieben und Jahr, z. B. ${MONATE[now.getMonth()]} ${now.getFullYear()}`],
     ["{kw}", `Kalenderwoche, z. B. ${isoWeek(now)}`],
-    ["{n}", "Laufende Nummer 1, 2, 3 … (bei „Nummern“)"],
-    ["{n:03d}", "Nummer dreistellig 001, 002 … (bei „Nummern“)"],
-    ["{wert}", "Die Zeile aus der Liste (bei „Jede Zeile eins“)"],
+    ["{n}", "Laufende Nummer 1, 2, 3 … (Element „Nummern“ hinzufügen)"],
+    ["{n:03d}", "Nummer dreistellig 001, 002 … (Element „Nummern“ hinzufügen)"],
+    ["{wert}", "Die Zeile aus der Textliste, auch in Barcode, QR-Code und Tabelle"],
     ["{cut}", "Hier schneiden: der Text danach wird ein eigenes Etikett, alles in einem Druck"],
   ];
 }
@@ -889,12 +868,7 @@ function requestBody(forPreview = false) {
   const p = state.print;
   const plan = seriesPlan(cleanLabel());
   const body = { label: plan.label, copies: p.copies || 1, cut: p.cut, mirror: p.mirror, tape: state.label.tape };
-  if (state.series.mode === "numbers") body.numbering = { start: p.start, count: p.count, step: p.step };
-  if (state.series.mode === "list") {
-    if (!plan.rows.length && !forPreview) throw new Error("Die Liste ist leer. Text eintippen oder Symbole auswählen");
-    if (plan.rows.length) body.series = plan.rows;
-  }
-  if (plan.cut) body.series = plan.rows;
+  if (plan.rows) body.series = plan.rows;
   if (forPreview) body.page = state.page;
   return body;
 }
@@ -1218,8 +1192,7 @@ function setLabel(label, tpl = null) {
   state.label.blocks = (state.label.blocks || []).map((b) => ({ ...(DEFAULTS[b.type] ? DEFAULTS[b.type]() : {}), ...b,
     text: b.text ?? (Array.isArray(b.lines) ? b.lines.join("\n") : undefined) }));
   for (const b of state.label.blocks) { delete b.lines; if (b.type !== "text") delete b.text; }
-  // Vorlage mit mehreren Symbolen: Listenmodus gehört dazu
-  if (state.label.blocks.some((b) => (b.icons || []).length > 1)) state.series.mode = "list";
+  for (const b of state.label.blocks) if (b.type === "icon" && b.icons && b.icons.length < 2) delete b.icons;
   renderDocName(); renderAll(); changed();
 }
 
@@ -1227,14 +1200,13 @@ function setLabel(label, tpl = null) {
 function loadFromHistory(h) {
   const rows = h.series || [];
   const blocks = (h.label.blocks || []).map((b) => ({ ...b }));
-  let list = false;
-  const t = blocks.find((b) => b.type === "text" && b.text === "{wert}");
-  if (t && rows.length) {
-    t.text = rows.map((r) => String(r.wert ?? "").replace(/\n/g, "|")).filter(Boolean).join("\n"); list = true;
+  const values = (key) => rows.map((r) => r[key] ?? "");
+  for (const b of rows.length ? blocks : []) {
+    const w = b.type === "text" && /^\{(wert\d*)\}$/.exec(b.text || "");
+    const s = b.type === "icon" && /^\{(symbol\d*)\}$/.exec(b.icon || "");
+    if (w) { b.text = values(w[1]).map((v) => String(v).replace(/\n/g, "|")).filter(Boolean).join("\n"); b.list = true; }
+    if (s) { b.icons = values(s[1]).filter(Boolean); b.icon = b.icons[0] || ""; }
   }
-  const s = blocks.find((b) => b.type === "icon" && b.icon === "{symbol}");
-  if (s && rows.length) { s.icons = rows.map((r) => r.symbol).filter(Boolean); s.icon = s.icons[0] || ""; list = true; }
-  if (list) state.series.mode = "list"; else if (state.series.mode === "list") state.series.mode = "off";
   state.page = 0;
   setLabel({ ...h.label, blocks });
   setView("edit");
@@ -1279,18 +1251,23 @@ async function loadHistory() {
 }
 
 function saveDraft() {
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ label: cleanLabel(), print: state.print, series: state.series, tpl: state.tpl })); } catch { /* egal */ }
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ label: cleanLabel(), print: state.print, tpl: state.tpl })); } catch { /* egal */ }
 }
 
 function loadDraft() {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
     if (d && d.label) {
-      const { numbering, ...print } = d.print || {};
+      const { numbering, start, count, step, ...print } = d.print || {};
       state.print = { ...state.print, ...print };
-      state.series = { mode: (d.series && d.series.mode) || "off" };
-      if (numbering && !d.series) state.series.mode = "numbers"; // Entwurf aus v0.4
-      if (d.series && d.series.mode === "list" && d.series.text) return adoptListText(d.label, d.series.text); // bis v0.6.0
+      // Entwürfe bis v0.7.0: Umschalter „Jede Zeile eins“ / „Nummern“
+      const mode = d.series ? d.series.mode : numbering ? "numbers" : "off";
+      if (mode === "numbers") d.label = adoptNumbers(d.label, { start, count, step });
+      if (mode === "list") {
+        const t = d.label.blocks.find((b) => b.type === "text");
+        if (d.series.text) d.label = adoptListText(d.label, d.series.text); // bis v0.6.0
+        else if (t && t.text) t.list = true;
+      }
       state.tpl = d.tpl || null;
       return d.label;
     }
@@ -1303,10 +1280,14 @@ function loadDraft() {
 // --------------------------------------------------------------------------- //
 function bind() {
   document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
-    state.label.blocks.push(DEFAULTS[b.dataset.add]());
-    renderBlocks(); changed();
-    const last = $("#blocks").lastElementChild;
-    const input = last && last.querySelector("textarea, input[type=text], input[type=file]");
+    const type = b.dataset.add, blocks = state.label.blocks;
+    const have = type === "number" ? blocks.findIndex((x) => x.type === "number") : -1;
+    if (have < 0) {
+      if (type === "number") state.label = adoptNumbers(state.label); else blocks.push(DEFAULTS[type]());
+      renderBlocks(); changed();
+    } else alertMsg("Das Element „Nummern“ gibt es schon, es zählt für das ganze Etikett.", true);
+    const last = have < 0 ? $("#blocks").lastElementChild : $("#blocks").children[have];
+    const input = last && last.querySelector("textarea, input[type=text], input[type=number], input[type=file]");
     // am Handy nicht automatisch fokussieren (Tastatur/Zoom)
     if (input && !matchMedia("(pointer: coarse)").matches) input.focus({ preventScroll: true });
     if (last) last.scrollIntoView({ block: "end", behavior: "smooth" });
@@ -1324,11 +1305,6 @@ function bind() {
   $("#copiesPlus").addEventListener("click", () => setCopies(state.print.copies + 1));
   $("#copies").addEventListener("input", (e) => setCopies(Number(e.target.value), false));
   $("#copies").addEventListener("blur", (e) => { e.target.value = state.print.copies; });
-  document.querySelectorAll("#seriesMode button").forEach((b) => b.addEventListener("click", () => setSeriesMode(b.dataset.mode)));
-  $("#seriesFile").addEventListener("change", async (e) => {
-    try { await loadSeriesFile(e.target.files[0]); } catch (err) { alertMsg(err.message); }
-    e.target.value = "";
-  });
   $("#pagePrev").addEventListener("click", () => { state.page = Math.max(0, state.page - 1); preview(); });
   $("#pageNext").addEventListener("click", () => { state.page += 1; preview(); });
   setInterval(pollPower, 5000);
@@ -1436,11 +1412,10 @@ async function loadGallery() {
 }
 
 function applyGalleryItem(it) {
-  state.series = { mode: (it.series && it.series.mode) || "off" };
-  if (it.series && it.series.mode === "numbers") Object.assign(state.print, { start: 1, count: 5, step: 1 });
+  const mode = it.series && it.series.mode;
   state.print.cut = (it.print && it.print.cut) || (state.print.cut === "strip" ? "full" : state.print.cut);
   state.page = 0;
-  setLabel(it.series && it.series.mode === "list" ? adoptListText(it.label, it.series.text) : it.label);
+  setLabel(mode === "list" ? adoptListText(it.label, it.series.text) : mode === "numbers" ? adoptNumbers(it.label) : it.label);
   state.editScroll = 0;
   setView("edit");
   alertMsg(`Vorlage „${it.name}“ übernommen. Jetzt die Texte anpassen.`, true);

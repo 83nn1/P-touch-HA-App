@@ -9,6 +9,8 @@ Ein Etikett besteht aus Blöcken, die nebeneinander auf dem Band liegen
   image    Bild (PNG/JPG/GIF/BMP als data:-URL), Schwellwert oder Dithering
   spacer   fester Abstand
   line     senkrechte Trennlinie
+  number   laufende Nummer: prefix, start, count, step, digits, suffix; Textoptionen wie bei text.
+           show=false druckt nichts, legt aber die Werte für {n} in anderen Blöcken fest
   icon     Symbol (Material Design Icons, Teilmenge in ptouch/icons/)
   stack    Zeilen übereinander (Tabelle): Text, Barcode, QR-Code oder Symbol je Zeile,
            mit Linien und invertierten Zeilen, z. B. für Inventaraufkleber
@@ -667,6 +669,16 @@ def spacer_block(b, avail, ctx, warnings):
     return _blank(P.mm_to_dots(_num(b.get("width"), 3, 0.5, 200, "width")), avail)
 
 
+def number_block(b, avail, ctx, warnings):
+    if not b.get("show", True):
+        return None
+    digits = _num(b.get("digits"), 1, 1, 9, "digits", int)
+    fmt = f"{{n:0{digits}d}}" if digits > 1 else "{n}"
+    variables = {"n": _num(b.get("start"), 1, -999999, 999999, "start", int), **ctx["vars"]}
+    text = f"{b.get('prefix') or ''}{fmt}{b.get('suffix') or ''}"
+    return text_block({**b, "text": text, "lines": None}, avail, {**ctx, "vars": variables}, warnings)
+
+
 def line_block(b, avail, ctx, warnings):
     thick = int(_num(b.get("thickness"), 2, 1, 20, "thickness", int))
     pad = P.mm_to_dots(_num(b.get("padding"), 1, 0, 20, "padding"))
@@ -683,6 +695,7 @@ RENDERERS = {
     "spacer": spacer_block,
     "line": line_block,
     "icon": icon_block,
+    "number": number_block,
     "stack": stack_block,
 }
 
