@@ -22,6 +22,7 @@
   <symbol id="i-spacer" viewBox="0 0 24 24"><path d="M4 5v14M20 5v14M8 12h8M10 9.5 7.5 12l2.5 2.5M14 9.5l2.5 2.5-2.5 2.5"/></symbol>
   <symbol id="i-stack" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17"/></symbol>
   <symbol id="i-icon" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol>
+  <symbol id="i-number" viewBox="0 0 24 24"><path d="M3.5 9 5.5 7.5v9M10 9.5a2 2 0 1 1 3.5 1.3L10 16.5h4M17.5 7.5h3.5l-2 3.5a2.7 2.7 0 1 1-2 4.5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
@@ -102,32 +103,25 @@
       <div class="warnings" id="warnings"></div>
     </section>
 
-    <section class="panel content" aria-label="Inhalt">
-      <div class="panel-head">
-        <h2>Inhalt</h2>
-        <div class="seg" id="seriesMode" role="radiogroup" aria-label="Wie viele Etiketten">
-          <button data-mode="off" role="radio">Ein Etikett</button>
-          <button data-mode="list" role="radio">Jede Zeile eins</button>
-          <button data-mode="numbers" role="radio">Nummern</button>
-        </div>
-      </div>
-      <div id="seriesNumbers" class="grid" hidden></div>
-      <div class="series-note">
-        <p class="hint" id="seriesHint"></p>
-        <label class="btn small" id="seriesFileBtn" hidden><svg class="i"><use href="#i-upload"/></svg><span>CSV/TXT laden</span><input type="file" id="seriesFile" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></label>
-      </div>
-      <div id="blocks" class="blocks"></div>
-      <h3 class="add-title">Element hinzufügen</h3>
+    <section class="panel add" aria-label="Element hinzufügen">
+      <h2 class="add-title">Element hinzufügen</h2>
       <div class="add-row">
         <button data-add="text"><svg class="i"><use href="#i-text"/></svg><span>Text</span></button>
         <button data-add="barcode"><svg class="i"><use href="#i-barcode"/></svg><span>Barcode</span></button>
         <button data-add="qr"><svg class="i"><use href="#i-qr"/></svg><span>QR-Code</span></button>
+        <button data-add="number"><svg class="i"><use href="#i-number"/></svg><span>Nummern</span></button>
         <button data-add="image"><svg class="i"><use href="#i-image"/></svg><span>Bild</span></button>
         <button data-add="icon"><svg class="i"><use href="#i-icon"/></svg><span>Symbol</span></button>
         <button data-add="stack"><svg class="i"><use href="#i-stack"/></svg><span>Tabelle</span></button>
         <button data-add="line"><svg class="i"><use href="#i-line"/></svg><span>Linie</span></button>
         <button data-add="spacer"><svg class="i"><use href="#i-spacer"/></svg><span>Abstand</span></button>
       </div>
+    </section>
+
+    <section class="panel content" aria-label="Inhalt">
+      <div class="panel-head"><h2>Inhalt</h2></div>
+      <p class="hint series-hint" id="seriesHint" hidden></p>
+      <div id="blocks" class="blocks"></div>
     </section>
 
     <aside class="side">

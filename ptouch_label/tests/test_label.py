@@ -507,3 +507,24 @@ def test_custom_icon_white_on_transparent_and_errors(client):
     assert c.post("/api/icons", data={"file": (io.BytesIO(b"kein bild"), "x.ico")}).status_code == 400
     assert c.delete("/api/icons/index").status_code == 400
     assert c.delete("/api/icons/printer").status_code == 400
+
+
+def test_number_block(client):
+    """Block "number" bringt seine Nummerierung selbst mit (auch in Vorlagen per API)."""
+    c, _ = client
+    num = {"type": "number", "prefix": "Regal ", "start": 8, "count": 3, "step": 2, "digits": 3}
+    r = c.post("/api/preview", json={"label": {"blocks": [num]}, "page": 1}).json
+    text = c.post("/api/preview", json={"label": {"blocks": [{"type": "text", "text": "Regal 010"}]}}).json
+    assert r["count"] == 3 and r["image"] == text["image"]
+    # show=false: nur Werte für {n} in anderen Blöcken; bei einer Liste zählt die Liste
+    label = {"blocks": [{"type": "text", "text": "{wert} {n}"}, {**num, "show": False}]}
+    r = c.post("/api/preview", json={"label": label, "series": [{"wert": "A"}, {"wert": "B"}], "page": 1}).json
+    text = c.post("/api/preview", json={"label": {"blocks": [{"type": "text", "text": "B 10"}]}}).json
+    assert r["count"] == 2 and r["image"] == text["image"]
+    # ausdrückliche Nummerierung im Auftrag geht vor
+    r = c.post("/api/preview", json={"label": {"blocks": [num]}, "numbering": {"start": 1, "count": 7}}).json
+    assert r["count"] == 7
+    assert c.put("/api/templates/regal", json={"name": "Regal", "label": {"blocks": [num]}}).status_code == 200
+    assert c.post("/api/print", json={"template": "regal"}).json["printed"] == 3
+    bad = {"blocks": [{**num, "count": 101}]}
+    assert c.post("/api/preview", json={"label": bad}).status_code == 400

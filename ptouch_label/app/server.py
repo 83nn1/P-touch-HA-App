@@ -192,6 +192,16 @@ def resolve_tape(value, for_print: bool) -> tuple[int, bool]:
     return tape, False
 
 
+def int_field(src: dict, name: str, default: int, lo: int, hi: int) -> int:
+    try:
+        v = int(src.get(name, default) if src.get(name) not in (None, "") else default)
+    except (TypeError, ValueError):
+        raise RequestError(f"'{name}' muss eine Zahl sein") from None
+    if not lo <= v <= hi:
+        raise RequestError(f"'{name}' muss zwischen {lo} und {hi} liegen")
+    return v
+
+
 def parse_request() -> dict:
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
@@ -223,13 +233,7 @@ def parse_request() -> dict:
     variables = {str(k): v for k, v in variables.items()}
 
     def as_int(name, default, lo, hi, src=body):
-        try:
-            v = int(src.get(name, default) if src.get(name) not in (None, "") else default)
-        except (TypeError, ValueError):
-            raise RequestError(f"'{name}' muss eine Zahl sein") from None
-        if not lo <= v <= hi:
-            raise RequestError(f"'{name}' muss zwischen {lo} und {hi} liegen")
-        return v
+        return int_field(src, name, default, lo, hi)
 
     copies = as_int("copies", 1, 1, MAX_PAGES)
     numbering = body.get("numbering") or None
@@ -257,13 +261,27 @@ def parse_request() -> dict:
             "template": body.get("template")}
 
 
+def number_settings(job: dict) -> dict | None:
+    """Nummerierung aus dem Block "number" des Etiketts, wenn der Auftrag selbst keine vorgibt."""
+    if "n" in job["variables"]:
+        return None
+    blocks = job["label"].get("blocks")
+    for b in blocks if isinstance(blocks, list) else []:
+        if isinstance(b, dict) and b.get("type") == "number":
+            return {"start": int_field(b, "start", 1, -999999, 999999),
+                    "count": int_field(b, "count", 1, 1, MAX_PAGES),
+                    "step": int_field(b, "step", 1, -1000, 1000)}
+    return None
+
+
 def page_variables(job: dict) -> list[dict]:
     """Variablen je Etikett: Serie (eine Zeile je Etikett) oder Nummerierung, jeweils × Anzahl."""
     rows = [{}]
+    n = job["numbering"] or number_settings(job)
     if job["series"]:
-        rows = [{"n": i + 1, **r} for i, r in enumerate(job["series"])]
-    elif job["numbering"]:
-        n = job["numbering"]
+        first, step = (n["start"], n["step"]) if n else (1, 1)
+        rows = [{"n": first + i * step, **r} for i, r in enumerate(job["series"])]
+    elif n:
         rows = [{"n": n["start"] + i * n["step"]} for i in range(n["count"])]
     pages = []
     for row in rows:
@@ -482,6 +500,8 @@ def summarize(label: dict) -> str:
             parts.append(" / ".join(str(x) for x in lines if str(x).strip()))
         elif b.get("type") in ("barcode", "qr"):
             parts.append(f"[{b['type']}: {b.get('data', '')}]")
+        elif b.get("type") == "number" and b.get("show", True):
+            parts.append(f"{b.get('prefix') or ''}{b.get('start') or 0} …{b.get('suffix') or ''}")
         elif b.get("type") == "image":
             parts.append("[Bild]")
         elif b.get("type") == "icon":

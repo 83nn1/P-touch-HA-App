@@ -29,13 +29,14 @@ Die Oberfläche hat vier Bereiche: **Gestalten**, **Vorlagen**, **Verlauf** und 
   *Gestalten* mit *Speichern*, gelöscht wird mit dem Papierkorb auf der Karte.
 - **Platzhalter:** im Textblock unter „Platzhalter einfügen“ aufklappen und antippen, oder tippen: `{date}`, `{time}`, `{datetime}`, `{date:%Y-%m-%d}`, `{date+30}` / `{date+6m:%m/%Y}` (Datum mit Versatz in Tagen, w Wochen, m Monaten, y Jahren), `{weekday}`, `{month}`, `{year}`, `{kw}`, `{cut}` (hier schneiden, Rest wird eigenes Etikett), `{n}` / `{n:03d}`
   (Nummerierung) und eigene Variablen wie `{inhalt}` für Automationen.
-- **Mehrere Etiketten:** im Bereich *Inhalt* oben „Etiketten: Ein Etikett / Jede Zeile eins / Nummern“.
-  Bei *Jede Zeile eins* ist das erste Textfeld die Liste: jede Zeile wird ein eigenes Etikett
-  (`|` gibt einem Etikett zwei Zeilen, CSV/TXT laden geht auch). *Nummern* setzt `{n}` ein, sonst
-  wird die Nummer an den ersten Text angehängt. In der Vorschau mit ‹ › blättern.
-- **Mehrere Symbole:** im Element *Symbol* auf „Mehrere wählen“ tippen und die Symbole antippen. Jedes wird ein
-  eigenes Etikett. Mit einer Textliste daneben gehört Symbol 1 zu Zeile 1, Symbol 2 zu Zeile 2 usw.
-  Per API: Symbol `{symbol}` und `"series": [{"symbol": "printer"}, {"symbol": "snowflake"}]`.
+- **Nummern:** das Element *Nummern* druckt fortlaufende Etiketten (erste Nummer, Anzahl, Schrittweite, führende
+  Nullen, Text davor und danach). Für Nummern in Barcode, QR-Code, Tabelle oder Text dort `{n}` schreiben; das
+  Element liefert dann die Werte und lässt sich mit „Als eigenes Element drucken“ ausblenden.
+- **Mehrere Symbole:** im Element *Symbol* „Mehrere“ einschalten und die Symbole antippen. Jedes wird ein eigenes
+  Etikett. Per API: Symbol `{symbol}` und `"series": [{"symbol": "printer"}, {"symbol": "snowflake"}]`.
+- **Textliste:** im Element *Text* unter „Weitere Optionen“ „Jede Zeile ein eigenes Etikett“ einschalten (`|` gibt
+  einem Etikett zwei Zeilen, CSV/TXT laden geht auch). Mit mehreren Symbolen daneben gehört Zeile 1 zu Symbol 1 usw.
+  In der Vorschau mit ‹ › blättern.
 - **Streifen:** Schnitt „Ein Streifen mit Schnittlinien“ druckt alle Etiketten einer Serie am Stück mit
   gestrichelten Linien zum Abschneiden, z. B. Fach-Beschriftungen.
 - **Drucken** (am PC rechts, am Handy feste Leiste unten): Anzahl, Schneiden (nach jedem Etikett, Kettendruck spart Band beim

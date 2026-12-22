@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.1
+- **Elementleiste direkt unter der Vorschau**
+- **Umschalter „Ein Etikett / Jede Zeile eins / Nummern“ entfernt.** Stattdessen:
+  - *Nummern* ist ein eigenes Element mit erster Nummer, Anzahl, Schrittweite, führenden Nullen und Text davor/danach.
+    Steht `{n}` schon in Text, Barcode, QR-Code oder Tabelle, liefert es nur die Werte dafür
+  - *Symbol* hat einen Schalter „Mehrere“
+  - Textlisten gibt es weiter im Element *Text* unter „Weitere Optionen“: „Jede Zeile ein eigenes Etikett“
+- Vorlagen merken sich jetzt auch Listen, mehrere Symbole und Nummern; Vorlagen mit Nummern lassen sich so auch per
+  API drucken. Alte Entwürfe werden übernommen
+
 ## 0.7.0
 - **Neue Oberfläche** mit vier Bereichen: *Gestalten*, *Vorlagen*, *Verlauf* und *Drucker*. Am Handy liegen sie
   als Leiste unten, am PC oben
