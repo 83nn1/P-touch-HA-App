@@ -43,6 +43,9 @@ Die Oberfläche hat vier Bereiche: **Gestalten**, **Vorlagen**, **Verlauf** und 
 - **Kopfzeile:** Bandmuster in echter Farbe mit Breite und Farben des eingelegten Bands; mit
   `power_switch` ein Schalter für die Steckdose (zeigt den Zustand aus HA).
 - **Verlauf:** letzte 30 Drucke, mit *Laden* zurück in den Editor, mit dem Papierkorb einzeln löschen oder ganz leeren.
+- **Eigene Symbole:** in der Symbolauswahl auf „Hochladen“ tippen oder Dateien hineinziehen (ICO, PNG, JPG, SVG, GIF,
+  BMP, WebP, TIFF, HEIC). Am besten wirken klare, einfarbige Symbole; für Fotos ist das Element *Bild* besser.
+  Löschen im Bereich *Drucker*. Sie liegen unter `/data/icons` und bleiben bei Updates erhalten.
 - **Eigene Schriften:** im Bereich *Drucker* hochladen oder nach `/share/ptouch/fonts` kopieren.
 
 Hinweis: Der Drucker verbraucht vor jedem geschnittenen Etikett ca. 25 mm Band (Abstand Druckkopf ↔
@@ -105,6 +108,8 @@ Add-ons, lokal installiert: `local-ptouch-label`). Alle Antworten sind JSON.
 | GET | `/api/power` | Zustand der Steckdose (`on`/`off`), ohne den Drucker abzufragen |
 | POST | `/api/power` | Steckdose schalten: `{"state": "on"}` / `{"state": "off"}` |
 | DELETE | `/api/history/<id>`, `/api/history` | einen Verlaufseintrag bzw. den ganzen Verlauf löschen |
+| GET/POST | `/api/icons` | Symbole auflisten / eigenes hochladen (multipart, Feld `file`) |
+| DELETE | `/api/icons/<id>` | eigenes Symbol löschen |
 | GET | `/api/fonts`, `/api/meta`, `/api/history` | Schriften, Bandbreiten/Barcodes, Verlauf |
 
 Body für `/api/print` (eins von `text`, `template`, `label`):

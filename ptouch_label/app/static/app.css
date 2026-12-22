@@ -227,6 +227,16 @@ details[open] > summary .chev { transform: rotate(180deg); }
 .icon-tile[aria-pressed=true] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); font-weight: 600; }
 .icon-tile .badge { position: absolute; top: 4px; right: 4px; min-width: 20px; padding: 2px 5px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 13px; line-height: 16px; }
 .icon-tile .badge:empty { display: none; }
+.icon-tile.upload { border: 1.5px dashed var(--accent); color: var(--accent); font-weight: 600; cursor: pointer; }
+.icon-tile.upload .i { width: 26px; height: 26px; margin: 4px; }
+.icon-tile.upload input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.icon-tile.upload:focus-within { outline: 2px solid var(--accent); }
+.icons.over .icons-grid { outline: 2px dashed var(--accent); }
+.own-icons { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); margin-bottom: 14px; }
+.own-icons:empty { display: none; }
+.own-icon { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 10px; border-radius: 10px; background: var(--sunken); }
+.own-icon img { width: 36px; height: 36px; padding: 3px; object-fit: contain; background: #fff; border-radius: 6px; flex: none; }
+.own-icon span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-color-scheme: dark) { .icon-tile img { filter: invert(1); mix-blend-mode: screen; } }
 @media (prefers-color-scheme: light) { .icon-tile img { mix-blend-mode: multiply; } }
 

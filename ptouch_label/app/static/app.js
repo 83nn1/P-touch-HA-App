@@ -249,6 +249,71 @@ const NUMBER_FIELDS = [
   { key: "step", label: "Schrittweite", type: "number" },
 ];
 
+const IMAGE_ACCEPT = "image/*,.ico,.svg,.heic,.heif";
+const isSvg = (f) => /svg/i.test(f.type) || /\.svg$/i.test(f.name);
+const URL_OF = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob);
+});
+
+/** SVG kann nur der Browser zeichnen: in ein PNG mit 512 Punkten Kantenlänge umwandeln. */
+async function svgToPng(file) {
+  const root = new DOMParser().parseFromString(await file.text(), "image/svg+xml").documentElement;
+  if (root.nodeName !== "svg") throw new Error("SVG kann nicht gelesen werden");
+  const vb = (root.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+  const w = parseFloat(root.getAttribute("width")), h = parseFloat(root.getAttribute("height"));
+  const [W, H] = vb.length === 4 && vb[2] > 0 && vb[3] > 0 ? [vb[2], vb[3]] : w > 0 && h > 0 ? [w, h] : [1, 1];
+  if (vb.length !== 4 && w > 0 && h > 0) root.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  const s = 512 / Math.max(W, H);
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(W * s)); c.height = Math.max(1, Math.round(H * s));
+  root.setAttribute("width", c.width); root.setAttribute("height", c.height);
+  const img = new Image();
+  const src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)], { type: "image/svg+xml" }));
+  try {
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error("SVG kann nicht gelesen werden")); img.src = src; });
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  } finally { URL.revokeObjectURL(src); }
+  return new Promise((res) => c.toBlob(res, "image/png"));
+}
+
+/** Eigene Symbole hochladen. Gibt die neuen IDs zurück, Fehler je Datei als Meldung. */
+async function uploadIcons(files) {
+  const ids = [], errors = [];
+  for (const f of files) {
+    try {
+      const fd = new FormData();
+      if (isSvg(f)) fd.append("file", await svgToPng(f), f.name.replace(/\.svg$/i, "") + ".png");
+      else fd.append("file", f);
+      ids.push((await api("api/icons", { method: "POST", body: fd })).id);
+    } catch (e) { errors.push(`${f.name}: ${e.message}`); }
+  }
+  if (ids.length) { await loadIcons(); renderOwnIcons(); }
+  if (errors.length) alertMsg(errors.join("\n"));
+  else if (ids.length) alertMsg(ids.length === 1 ? "Symbol hochgeladen" : `${ids.length} Symbole hochgeladen`, true);
+  return ids;
+}
+
+/** Eigene Symbole im Bereich „Drucker“ mit Löschknopf. */
+function renderOwnIcons() {
+  $("#ownIcons").replaceChildren(...iconList.filter((i) => i.own).map((ic) => {
+    const box = el("div", "own-icon");
+    const im = el("img"); im.alt = ""; im.src = `api/icons/${encodeURIComponent(ic.id)}.png`;
+    const del = iconButton("trash", `Symbol „${ic.label}“ löschen`, "danger");
+    del.onclick = async () => {
+      if (await ask({ title: "Symbol löschen?", text: `„${ic.label}“ wird endgültig gelöscht. Vorlagen, die es verwenden, lassen sich dann nicht mehr drucken.`, ok: "Löschen" }) === null) return;
+      try { await api(`api/icons/${encodeURIComponent(ic.id)}`, { method: "DELETE" }); } catch (e) { alertMsg(e.message); return; }
+      for (const b of state.label.blocks) {
+        if (b.icons) b.icons = b.icons.filter((x) => x !== ic.id);
+        if (b.icon === ic.id) b.icon = (b.icons || [])[0] || "printer";
+        for (const r of b.rows || []) if (r.kind === "icon" && r.text === ic.id) r.text = "printer";
+      }
+      await loadIcons(); renderOwnIcons(); renderBlocks(); changed();
+    };
+    box.append(im, el("span", "", ic.label), del);
+    return box;
+  }));
+}
+
 async function readImage(file) {
   if (!file) return undefined;
   const url = await new Promise((resolve, reject) => {
@@ -265,7 +330,9 @@ async function readImage(file) {
     catch (e) { alertMsg(e.message); return undefined; }
   }
   const max = 1200;
-  if (img.width <= max && img.height <= max && url.length < 1_500_000 && !/heic|heif/i.test(file.type)) return url;
+  if (isSvg(file)) return URL_OF(await svgToPng(file));
+  // nur Formate durchreichen, die der Server sicher kennt; alles andere (z. B. ICO) als PNG
+  if (img.width <= max && img.height <= max && url.length < 1_500_000 && /^data:image\/(png|jpeg|gif|webp|bmp);/.test(url)) return url;
   const s = Math.min(1, max / Math.max(img.width, img.height));
   const c = document.createElement("canvas");
   c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
@@ -308,7 +375,7 @@ const BLOCK_FIELDS = {
     { key: "border", label: "Rand (Module)", type: "number", min: 0, max: 4, more: true },
   ],
   image: [
-    { key: "src", label: "Bild auswählen (PNG, JPEG, HEIC …)", type: "file", accept: "image/*,.heic,.heif", wide: true, read: readImage,
+    { key: "src", label: "Bild auswählen (PNG, JPG, ICO, SVG, HEIC …)", type: "file", accept: IMAGE_ACCEPT, wide: true, read: readImage,
       extra: (o) => { const i = el("img", "thumb"); i.alt = ""; if (o.src) i.src = o.src; else i.hidden = true; return i; } },
     { key: "scale", label: "Höhe", unit: "%", type: "number", min: 10, max: 100, step: 5 },
     { key: "threshold", label: "Schwellwert", unit: "%", type: "number", min: 1, max: 99, when: (o) => !o.dither },
@@ -404,6 +471,21 @@ function iconPicker(b, multi, onChange) {
   const act = el("button", "btn small"); act.type = "button";
   const info = el("p", "hint");
   const grid = el("div", "icons-grid");
+  const up = el("label", "icon-tile upload"); up.title = "Eigene Symbole hochladen (ICO, PNG, JPG, SVG …), auch mehrere auf einmal";
+  const file = el("input"); file.type = "file"; file.multiple = true; file.accept = IMAGE_ACCEPT;
+  up.append(file, svgIcon("upload"), el("span", "name", "Hochladen"));
+  grid.appendChild(up);
+  const add = async (files) => {
+    if (!files.length) return;
+    const ids = await uploadIcons([...files]);
+    if (!ids.length) return;
+    if (multi) { b.icons = [...iconSelection(b), ...ids]; b.icon = b.icons[0]; } else b.icon = ids[0];
+    renderBlocks(); changed();
+  };
+  file.addEventListener("change", () => add(file.files));
+  wrap.addEventListener("dragover", (e) => { e.preventDefault(); wrap.classList.add("over"); });
+  wrap.addEventListener("dragleave", () => wrap.classList.remove("over"));
+  wrap.addEventListener("drop", (e) => { e.preventDefault(); wrap.classList.remove("over"); add(e.dataTransfer.files); });
   const none = el("p", "hint", "Kein Symbol gefunden."); none.hidden = true;
   const chosen = () => (multi ? iconSelection(b) : [b.icon]);
   const tiles = iconList.map((ic) => {
@@ -1273,6 +1355,11 @@ function bind() {
   window.addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(drawPreview, 150); });
   $("#btnNew").addEventListener("click", () => setLabel(newLabel()));
   $("#tplSave").addEventListener("click", saveTemplate);
+  $("#iconFile").accept = IMAGE_ACCEPT;
+  $("#iconFile").addEventListener("change", async (e) => {
+    if ((await uploadIcons([...e.target.files])).length) renderBlocks();
+    e.target.value = "";
+  });
   $("#fontFile").addEventListener("change", async (e) => {
     const f = e.target.files[0]; if (!f) return;
     const fd = new FormData(); fd.append("file", f);
@@ -1368,6 +1455,7 @@ async function loadFonts() {
   try { meta = await api("api/meta"); } catch { /* Standardwerte */ }
   await Promise.all([loadFonts(), loadIcons()]);
   const draft = loadDraft();
+  renderOwnIcons();
   if (draft) setLabel(draft, state.tpl); else renderAll();
   changed();
   loadStatus();

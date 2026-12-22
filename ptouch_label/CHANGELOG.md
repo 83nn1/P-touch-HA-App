@@ -13,6 +13,10 @@
 - **Mehrere Symbole in einem Druck:** Symbole wählst du jetzt aus einer Übersicht mit Suche. „Mehrere wählen“
   (oder „Jede Zeile eins“) macht aus jedem gewählten Symbol ein eigenes Etikett. Steht daneben eine Textliste,
   bekommt Zeile 1 das erste Symbol, Zeile 2 das zweite usw.; ein einzelnes Symbol steht auf allen Etiketten
+- **Eigene Symbole hochladen:** ICO, PNG, JPG, SVG, GIF, BMP, WebP, TIFF und HEIC, auch mehrere auf einmal, direkt in
+  der Symbolauswahl (Kachel „Hochladen“ oder hineinziehen). Farben werden automatisch in Schwarzweiß umgewandelt,
+  leerer Rand wird abgeschnitten. Verwalten und löschen im Bereich *Drucker*
+- Element *Bild* nimmt jetzt auch SVG und ICO
 - **Verlauf** mit Vorschaubild je Druck; beim Laden kommen Listen vollständig zurück
 - Meldungen erscheinen unten im Bild, Fehler bleiben bis zum Schließen stehen
 - API, Vorlagen und gespeicherte Entwürfe bleiben unverändert gültig

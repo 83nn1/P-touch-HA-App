@@ -493,7 +493,64 @@ def icons() -> dict:
     return _icons
 
 
+# Eigene Symbole: {id: {"label": "Firmenlogo", "path": "/data/icons/….png"}}, gesetzt vom Server
+_custom_icons: dict = {}
+
+
+def set_custom_icons(items: dict):
+    global _custom_icons
+    _custom_icons = dict(items)
+
+
+def icon_label(name: str) -> str:
+    return (_custom_icons.get(name) or icons().get(name) or {}).get("label", "")
+
+
+def _otsu(hist: list[int]) -> int:
+    """Schwelle, die Hell und Dunkel am besten trennt (Verfahren von Otsu)."""
+    total, total_sum = sum(hist), sum(i * n for i, n in enumerate(hist))
+    best, threshold, n_dark, sum_dark = -1.0, 127, 0, 0
+    for i, n in enumerate(hist[:-1]):
+        n_dark += n
+        sum_dark += i * n
+        n_light = total - n_dark
+        if not n_dark or not n_light:
+            continue
+        diff = sum_dark / n_dark - (total_sum - sum_dark) / n_light
+        score = n_dark * n_light * diff * diff
+        if score > best:
+            best, threshold = score, i
+    return threshold
+
+
+def make_icon(img: Image.Image, max_side: int = 512) -> Image.Image:
+    """Beliebiges Bild in ein schwarz-weißes, zugeschnittenes Symbol umwandeln."""
+    img = img.convert("RGBA")
+    img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+    alpha = img.getchannel("A")
+    white = Image.new("RGBA", img.size, (255, 255, 255, 255))
+    gray = Image.alpha_composite(white, img).convert("L")
+    if gray.getextrema()[0] > 225 and alpha.getextrema()[0] < 128:
+        gray = ImageOps.invert(alpha)  # weißes Symbol auf durchsichtigem Grund: die Form zählt
+    if gray.getextrema()[1] - gray.getextrema()[0] < 8:
+        if gray.getextrema()[0] > 127:
+            raise LabelError("Symbol: Im Bild ist nichts zu erkennen")
+        return Image.new("L", gray.size, BLACK)
+    limit = _otsu(gray.histogram())
+    out = gray.point(lambda v: BLACK if v <= limit else WHITE)
+    return out.crop(ImageOps.invert(out).getbbox())
+
+
 def icon_image(name: str, height: int) -> Image.Image:
+    own = _custom_icons.get(name)
+    if own:
+        try:
+            with Image.open(own["path"]) as src:
+                img = src.convert("L")
+        except OSError:
+            raise LabelError(f"Symbol '{own['label']}' kann nicht gelesen werden") from None
+        size = (max(1, round(img.width * height / img.height)), height)
+        return img.resize(size, Image.Resampling.LANCZOS).point(lambda v: BLACK if v < 128 else WHITE)
     info = icons().get(name)
     if not info:
         raise LabelError(f"Symbol '{name}' gibt es nicht")
