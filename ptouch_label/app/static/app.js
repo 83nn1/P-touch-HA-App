@@ -178,9 +178,6 @@ function field(def, obj, onChange) {
   else if (def.unit) {
     const u = el("span", "with-unit"); u.append(input, el("small", "", def.unit));
     wrap.append(cap, u);
-  } else if (def.extra) {
-    const row = el("span", "icon-pick"); row.append(def.extra(obj), input);
-    wrap.append(cap, row);
   } else wrap.append(cap, input);
   if (def.extra && def.type === "file") wrap.appendChild(def.extra(obj));
   return wrap;
@@ -325,10 +322,7 @@ const BLOCK_FIELDS = {
     { key: "padding", label: "Abstand", unit: "mm", type: "number", min: 0, max: 20, step: 0.5 },
   ],
   spacer: [{ key: "width", label: "Breite", unit: "mm", type: "number", min: 0.5, max: 200, step: 0.5 }],
-  icon: [
-    { key: "icon", label: "Symbol", type: "select", options: iconOptions, wide: true,
-      extra: (o) => { const i = el("img", "icon-thumb"); i.alt = "";
-        i.src = `api/icons/${encodeURIComponent(o.icon)}.png`; return i; } },
+  icon: [ // die Auswahl selbst baut iconPicker()
     { key: "scale", label: "Höhe", unit: "%", type: "number", min: 10, max: 100, step: 5 },
     { key: "invert", label: "Invertiert", type: "checkbox" },
   ],
@@ -399,11 +393,75 @@ function rowsEditor(b, onChange) {
   return wrap;
 }
 
+/**
+ * Symbole zum Antippen, mit Suche. Bei „Jede Zeile eins“ lassen sich im ersten Symbolelement mehrere
+ * wählen, jedes wird ein eigenes Etikett (Reihenfolge = Reihenfolge der Auswahl).
+ */
+function iconPicker(b, multi, onChange) {
+  const wrap = el("div", "icons");
+  const head = el("div", "icons-head");
+  const search = el("input"); search.type = "search"; search.placeholder = "Symbol suchen"; search.setAttribute("aria-label", "Symbol suchen");
+  const act = el("button", "btn small"); act.type = "button";
+  const info = el("p", "hint");
+  const grid = el("div", "icons-grid");
+  const none = el("p", "hint", "Kein Symbol gefunden."); none.hidden = true;
+  const chosen = () => (multi ? iconSelection(b) : [b.icon]);
+  const tiles = iconList.map((ic) => {
+    const t = el("button", "icon-tile"); t.type = "button"; t.title = ic.label;
+    const im = el("img"); im.alt = ""; im.loading = "lazy"; im.src = `api/icons/${encodeURIComponent(ic.id)}.png`;
+    const badge = el("span", "badge");
+    t.append(im, el("span", "name", ic.label), badge);
+    t.onclick = () => {
+      if (multi) {
+        const sel = iconSelection(b);
+        b.icons = sel.includes(ic.id) ? sel.filter((x) => x !== ic.id) : [...sel, ic.id];
+        if (b.icons.length) b.icon = b.icons[0];
+      } else b.icon = ic.id;
+      mark(); onChange();
+    };
+    grid.appendChild(t);
+    return { t, ic, badge };
+  });
+  function mark() {
+    const sel = chosen();
+    for (const { t, ic, badge } of tiles) {
+      const i = sel.indexOf(ic.id);
+      t.setAttribute("aria-pressed", String(i >= 0));
+      badge.textContent = multi && i >= 0 ? i + 1 : "";
+    }
+    info.textContent = multi
+      ? `${sel.length} Symbol${sel.length === 1 ? "" : "e"} gewählt. Jedes wird ein eigenes Etikett, in der Reihenfolge der Auswahl.`
+      : "";
+    info.hidden = !multi;
+    act.disabled = multi && !sel.length;
+  }
+  search.addEventListener("input", () => {
+    const q = search.value.trim().toLowerCase();
+    let n = 0;
+    for (const { t, ic } of tiles) { t.hidden = !`${ic.label} ${ic.id}`.toLowerCase().includes(q); if (!t.hidden) n++; }
+    none.hidden = n > 0;
+  });
+  if (multi) {
+    act.textContent = "Auswahl leeren";
+    act.onclick = () => { b.icons = []; mark(); onChange(); };
+  } else {
+    act.textContent = "Mehrere wählen"; act.title = "Mehrere Symbole in einem Druck, jedes ein eigenes Etikett";
+    act.onclick = () => setSeriesMode("list", false);
+  }
+  head.append(search);
+  // ein zweites Symbolelement im Listenmodus bleibt auf allen Etiketten gleich
+  if (multi || state.series.mode !== "list") head.append(act);
+  wrap.append(head, info, grid, none);
+  mark();
+  return wrap;
+}
+
 function summary(b) {
   if (b.type === "text") return (b.text || "").split("\n").filter(Boolean).join(" / ");
   if (b.type === "barcode" || b.type === "qr") return b.data || "";
   if (b.type === "spacer") return `${b.width} mm`;
-  if (b.type === "icon") return (iconList.find((i) => i.id === b.icon) || {}).label || b.icon || "";
+  if (b.type === "icon") return (state.series.mode === "list" ? iconSelection(b) : [b.icon])
+    .map((id) => (iconList.find((i) => i.id === id) || {}).label || id).join(", ");
   if (b.type === "stack") return (b.rows || []).map((r) => r.kind === "icon" ? `[${r.text}]` : r.text).filter(Boolean).join(" / ");
   return "";
 }
@@ -461,6 +519,9 @@ function splitRow(line, sep) {
 const lineBreaks = (v) => String(v).replace(/\s*\|\s*/g, "\n");
 /** Im Modus „Jede Zeile eins“ ist der erste Text-Block die Liste. */
 const listHolder = (label) => label.blocks.findIndex((b) => b.type === "text");
+/** … und im ersten Symbolelement lassen sich mehrere Symbole wählen. */
+const iconHolder = (label) => label.blocks.findIndex((b) => b.type === "icon");
+const iconSelection = (b) => b.icons || (b.icon ? [b.icon] : []);
 const listLines = (text) => String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
 const usesVar = (label, names) => label.blocks.some((b) =>
@@ -482,12 +543,19 @@ function withNumber(label) {
 function seriesPlan(label) {
   const mode = state.series.mode;
   if (mode === "list") {
-    const i = listHolder(label);
-    if (i < 0) return { rows: [], label };
-    const rows = listLines(label.blocks[i].text).map((l) => ({ wert: lineBreaks(l) }));
-    if (!rows.length) return { rows, label };  // leere Liste: Vorschau ohne „{wert}“
-    const blocks = label.blocks.map((b, j) => (j === i ? { ...b, text: "{wert}" } : b));
-    return { rows, label: { ...label, blocks } };
+    const ti = listHolder(label), si = iconHolder(label);
+    const lines = ti < 0 ? [] : listLines(label.blocks[ti].text);
+    const icons = si < 0 ? [] : iconSelection(label.blocks[si]);
+    // Ein einzelnes Symbol neben einer Textliste steht auf jedem Etikett, mehrere werden der Reihe nach verteilt
+    const spread = icons.length > 1 || (icons.length === 1 && !lines.length);
+    const rows = Array.from({ length: Math.max(lines.length, spread ? icons.length : 0) }, (_, i) => ({
+      ...(lines.length ? { wert: lineBreaks(lines[i] || "") } : {}), ...(spread ? { symbol: icons[i] || "" } : {}) }));
+    const blocks = label.blocks.map((b, j) => {
+      if (j === ti && lines.length) return { ...b, text: "{wert}" };  // leere Liste: Vorschau ohne „{wert}“
+      if (j === si) return { ...b, icon: spread ? "{symbol}" : icons[0] || "" };
+      return b;
+    });
+    return { rows, label: { ...label, blocks }, lines: lines.length, icons: spread ? icons.length : 0 };
   }
   if (mode === "numbers") {
     const has = usesVar(label, ["n"]);
@@ -509,11 +577,12 @@ function b2rows(text) {
   return text.split(/\{cut\}/i).map((t) => t.replace(/^\n+|\n+$/g, "")).filter((t) => t.trim()).map((t) => ({ wert: t }));
 }
 
-function setSeriesMode(mode) {
+function setSeriesMode(mode, focus = true) {
   state.series.mode = mode; state.page = 0;
-  if (mode === "list" && listHolder(state.label) < 0) state.label.blocks.unshift(DEFAULTS.text());
+  if (mode !== "list") for (const b of state.label.blocks) delete b.icons;
+  if (mode === "list" && listHolder(state.label) < 0 && iconHolder(state.label) < 0) state.label.blocks.unshift(DEFAULTS.text());
   renderBlocks(); renderPrintFields(); changed();
-  if (mode === "list") {
+  if (mode === "list" && focus) {
     const i = listHolder(state.label);
     const ta = $("#blocks").children[i] && $("#blocks").children[i].querySelector("textarea");
     // am Handy nicht automatisch fokussieren (Tastatur/Zoom), am PC schon
@@ -556,7 +625,11 @@ function updateSeriesHint() {
   }
   if (mode === "list") {
     const n = plan.rows.length;
-    hint.textContent = `${n} Etikett${n === 1 ? "" : "en"}: jede Zeile im ersten Text wird ein eigenes Etikett. `
+    const count = `${n} Etikett${n === 1 ? "" : "en"}: `;
+    if (plan.icons && !plan.lines) hint.textContent = `${count}jedes gewählte Symbol wird ein eigenes Etikett.`;
+    else if (plan.icons) hint.textContent = `${count}Zeile 1 bekommt Symbol 1, Zeile 2 Symbol 2 und so weiter.`
+      + (plan.icons !== plan.lines ? ` Gerade sind es ${plan.lines} Zeile${plan.lines === 1 ? "" : "n"} und ${plan.icons} Symbole.` : "");
+    else hint.textContent = `${count}jede Zeile im ersten Text wird ein eigenes Etikett. `
       + "Mit | bekommt ein Etikett zwei Zeilen, z. B. „Küche|Licht“. Platzhalter wie {date} gehen auch.";
   } else {
     const p = state.print;
@@ -618,12 +691,17 @@ function renderBlocks() {
       ? { ...d, label: "Eine Zeile pro Etikett", rows: 6, placeholder: "Etikett 1\nEtikett 2\nEtikett 3\nEtikett 4" } : d));
     fillBlock($(".block-body", art), defs, b, (def) => {
       sum.textContent = summary(b);
-      if (def.type === "file" || def.key === "dither" || def.key === "icon" || (b.type === "stack" && def.key === "border")) renderBlocks();
+      if (def.type === "file" || def.key === "dither" || (b.type === "stack" && def.key === "border")) renderBlocks();
       changed();
     });
     if (b.type === "text") {
       const ta = $(".block-body textarea", art);
       if (ta) ta.closest("label").after(placeholderPicker(ta));
+    }
+    if (b.type === "icon") {
+      const multi = state.series.mode === "list" && i === iconHolder(state.label);
+      art.classList.toggle("is-list", multi);
+      $(".block-body", art).prepend(iconPicker(b, multi, () => { sum.textContent = summary(b); state.page = 0; changed(); }));
     }
     if (b.type === "stack") {
       $(".block-body", art).appendChild(rowsEditor(b, () => { sum.textContent = summary(b); changed(); }));
@@ -731,7 +809,7 @@ function requestBody(forPreview = false) {
   const body = { label: plan.label, copies: p.copies || 1, cut: p.cut, mirror: p.mirror, tape: state.label.tape };
   if (state.series.mode === "numbers") body.numbering = { start: p.start, count: p.count, step: p.step };
   if (state.series.mode === "list") {
-    if (!plan.rows.length && !forPreview) throw new Error("Die Serienliste ist leer");
+    if (!plan.rows.length && !forPreview) throw new Error("Die Liste ist leer. Text eintippen oder Symbole auswählen");
     if (plan.rows.length) body.series = plan.rows;
   }
   if (plan.cut) body.series = plan.rows;
@@ -1058,7 +1136,26 @@ function setLabel(label, tpl = null) {
   state.label.blocks = (state.label.blocks || []).map((b) => ({ ...(DEFAULTS[b.type] ? DEFAULTS[b.type]() : {}), ...b,
     text: b.text ?? (Array.isArray(b.lines) ? b.lines.join("\n") : undefined) }));
   for (const b of state.label.blocks) { delete b.lines; if (b.type !== "text") delete b.text; }
+  // Vorlage mit mehreren Symbolen: Listenmodus gehört dazu
+  if (state.label.blocks.some((b) => (b.icons || []).length > 1)) state.series.mode = "list";
   renderDocName(); renderAll(); changed();
+}
+
+/** Druck aus dem Verlauf zurück in den Editor, Listen (Zeilen und Symbole) inklusive. */
+function loadFromHistory(h) {
+  const rows = h.series || [];
+  const blocks = (h.label.blocks || []).map((b) => ({ ...b }));
+  let list = false;
+  const t = blocks.find((b) => b.type === "text" && b.text === "{wert}");
+  if (t && rows.length) {
+    t.text = rows.map((r) => String(r.wert ?? "").replace(/\n/g, "|")).filter(Boolean).join("\n"); list = true;
+  }
+  const s = blocks.find((b) => b.type === "icon" && b.icon === "{symbol}");
+  if (s && rows.length) { s.icons = rows.map((r) => r.symbol).filter(Boolean); s.icon = s.icons[0] || ""; list = true; }
+  if (list) state.series.mode = "list"; else if (state.series.mode === "list") state.series.mode = "off";
+  state.page = 0;
+  setLabel({ ...h.label, blocks });
+  setView("edit");
 }
 
 async function loadHistory() {
@@ -1068,7 +1165,7 @@ async function loadHistory() {
     const ul = $("#history");
     ul.replaceChildren(...history.map((h) => {
       const li = el("li");
-      li.appendChild(h.label ? thumbBox(async () => ({ label: h.label, tape: h.tape_mm, variables: h.variables }))
+      li.appendChild(h.label ? thumbBox(async () => ({ label: h.label, tape: h.tape_mm, variables: { ...h.variables, ...(h.series || [])[0] } }))
         : el("div", "mat", "Keine Vorschau"));
       const text = el("div", "history-text");
       const s = el("strong", "", h.summary || "Ohne Text"); s.title = s.textContent;
@@ -1078,7 +1175,7 @@ async function loadHistory() {
       const acts = el("div", "history-btns");
       if (h.label) {
         const b = el("button", "btn small", "Laden");
-        b.onclick = () => { setLabel(h.label); setView("edit"); };
+        b.onclick = () => loadFromHistory(h);
         acts.appendChild(b);
       }
       if (h.id) {

@@ -10,9 +10,12 @@
   seltene Einstellungen stehen unter „Weitere Optionen“
 - **Vorlagen:** eigene und fertige Vorlagen auf einer Seite, beide mit Vorschaubild. Der Name der geladenen
   Vorlage steht über dem Etikett
-- **Verlauf** mit Vorschaubild je Druck
+- **Mehrere Symbole in einem Druck:** Symbole wählst du jetzt aus einer Übersicht mit Suche. „Mehrere wählen“
+  (oder „Jede Zeile eins“) macht aus jedem gewählten Symbol ein eigenes Etikett. Steht daneben eine Textliste,
+  bekommt Zeile 1 das erste Symbol, Zeile 2 das zweite usw.; ein einzelnes Symbol steht auf allen Etiketten
+- **Verlauf** mit Vorschaubild je Druck; beim Laden kommen Listen vollständig zurück
 - Meldungen erscheinen unten im Bild, Fehler bleiben bis zum Schließen stehen
-- API, Vorlagen, Verlauf und gespeicherte Entwürfe bleiben unverändert gültig
+- API, Vorlagen und gespeicherte Entwürfe bleiben unverändert gültig
 
 ## 0.6.5
 - Seitenleisten-Eintrag „Etiketten“ auch für Benutzer ohne Admin-Rechte (`panel_admin: false`)

@@ -33,6 +33,9 @@ Die Oberfläche hat vier Bereiche: **Gestalten**, **Vorlagen**, **Verlauf** und 
   Bei *Jede Zeile eins* ist das erste Textfeld die Liste: jede Zeile wird ein eigenes Etikett
   (`|` gibt einem Etikett zwei Zeilen, CSV/TXT laden geht auch). *Nummern* setzt `{n}` ein, sonst
   wird die Nummer an den ersten Text angehängt. In der Vorschau mit ‹ › blättern.
+- **Mehrere Symbole:** im Element *Symbol* auf „Mehrere wählen“ tippen und die Symbole antippen. Jedes wird ein
+  eigenes Etikett. Mit einer Textliste daneben gehört Symbol 1 zu Zeile 1, Symbol 2 zu Zeile 2 usw.
+  Per API: Symbol `{symbol}` und `"series": [{"symbol": "printer"}, {"symbol": "snowflake"}]`.
 - **Streifen:** Schnitt „Ein Streifen mit Schnittlinien“ druckt alle Etiketten einer Serie am Stück mit
   gestrichelten Linien zum Abschneiden, z. B. Fach-Beschriftungen.
 - **Drucken** (am PC rechts, am Handy feste Leiste unten): Anzahl, Schneiden (nach jedem Etikett, Kettendruck spart Band beim

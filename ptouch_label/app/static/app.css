@@ -213,8 +213,22 @@ details[open] > summary .chev { transform: rotate(180deg); }
 .drop:focus-within { outline: 2px solid var(--accent); }
 .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .thumb { max-height: 52px; max-width: 160px; background: #fff; border-radius: 4px; }
-.icon-pick { display: flex; align-items: center; gap: 10px; }
-.icon-thumb { width: 42px; height: 42px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: var(--r-s); padding: 6px; flex: none; }
+/* Symbolauswahl */
+.icons { display: grid; gap: 10px; }
+.icons-head { display: flex; gap: 8px; }
+.icons-head input:not([type=checkbox]) { flex: 1; min-height: 36px; }
+.icons-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; max-height: 292px; overflow-y: auto;
+  padding: 8px; border-radius: 10px; background: var(--sunken); }
+.icon-tile { position: relative; display: grid; justify-items: center; align-content: start; gap: 5px; min-height: 76px; padding: 8px 4px 6px;
+  border: 0; border-radius: 9px; background: none; font-size: 13px; line-height: 1.2; text-align: center; }
+.icon-tile img { width: 34px; height: 34px; object-fit: contain; }
+.icon-tile .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.icon-tile:hover { background: var(--accent-soft); }
+.icon-tile[aria-pressed=true] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); font-weight: 600; }
+.icon-tile .badge { position: absolute; top: 4px; right: 4px; min-width: 20px; padding: 2px 5px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 13px; line-height: 16px; }
+.icon-tile .badge:empty { display: none; }
+@media (prefers-color-scheme: dark) { .icon-tile img { filter: invert(1); mix-blend-mode: screen; } }
+@media (prefers-color-scheme: light) { .icon-tile img { mix-blend-mode: multiply; } }
 
 .rows { display: grid; gap: 10px; }
 .row-item { border-radius: 10px; padding: 6px 12px 12px; background: var(--sunken); }

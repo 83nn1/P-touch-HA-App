@@ -454,3 +454,19 @@ def test_substitute_extra():
     assert R.substitute("KW {kw}", now=now) == "KW 5"
     assert R.substitute("A{cut}B", now=now) == "AB"
     assert R.substitute("{inhalt+1}", {"inhalt": "x"}, now) == "{inhalt+1}"
+
+
+def test_symbol_series_and_history(client):
+    """Mehrere Symbole in einem Druck: ein Etikett je Symbol, Verlauf merkt sich die Liste."""
+    c = client[0] if isinstance(client, tuple) else client
+    label = {"blocks": [{"type": "text", "text": ""}, {"type": "icon", "icon": "{symbol}"}]}
+    rows = [{"symbol": "printer"}, {"symbol": "snowflake"}, {"symbol": ""}]
+    images = [c.post("/api/preview", json={"label": label, "series": rows, "page": i}).json for i in range(3)]
+    assert images[0]["count"] == 3
+    assert images[0]["image"] != images[1]["image"]
+    alone = c.post("/api/preview", json={"label": {"blocks": [{"type": "icon", "icon": "printer"}]}}).json
+    assert images[0]["image"] == alone["image"]  # leerer Text daneben kostet keinen Platz
+    assert c.post("/api/print", json={"label": label, "series": rows[:2]}).json["printed"] == 2
+    entry = c.get("/api/history").json["history"][0]
+    assert entry["series"] == rows[:2]
+    assert entry["summary"] == "[Drucker], [Gefroren]"

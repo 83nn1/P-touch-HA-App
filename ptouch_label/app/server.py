@@ -433,11 +433,22 @@ def print_label():
     storage.add_history({
         "label": job["label"] if len(json.dumps(job["label"])) < 200_000 else None,
         "template": job["template"], "variables": job["variables"], "count": len(pages),
-        "tape_mm": tape, "summary": summarize(job["label"]),
+        "tape_mm": tape, "summary": summarize_series(job["series"]) or summarize(job["label"]),
+        "series": job["series"],
     })
     log.info("Gedruckt: %d Etikett(en) auf %d mm%s", len(pages), tape,
              " als Streifen" if job["cut"] == "strip" else "")
     return jsonify(ok=True, warnings=rendered[-1].warnings, **result)
+
+
+def summarize_series(series: list[dict] | None) -> str:
+    """Kurzfassung einer Liste aus dem Editor: "Küche, Bad" bzw. die Namen der Symbole."""
+    parts = []
+    for row in series or []:
+        icon = R.icons().get(str(row.get("symbol", "")), {}).get("label", "")
+        text = str(row.get("wert", "")).replace("\n", " / ")
+        parts.append(" ".join(x for x in (f"[{icon}]" if icon else "", text) if x))
+    return ", ".join(p for p in parts if p)[:200]
 
 
 def summarize(label: dict) -> str:
